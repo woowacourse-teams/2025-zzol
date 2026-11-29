@@ -58,5 +58,5 @@ WebSocket 핸들러는 `StreamPublisher.publishAsync`로 발행하고, 돌려받
 
 - Handler 규칙이 바뀐다. 새 `@MessageMapping` 핸들러는 `publishAsync`를 쓰고 future를 반환한다. `docs/tech-stack.md`에 반영했다.
 - 지표가 생긴다. XADD 왕복 시간은 `redis.stream.publish.async.duration`으로 보고, 실패 수는 그중 `outcome=error`의 count로 본다. 요청 큐 상한에 닿아 보내지 못한 발행도 실패로 들어간다.
-- Inbound 스레드 수는 32개 그대로 둔다. `broadcastRouletteSpin`이 `roomService.spinRoulette`를 동기로 불러서, 스레드를 줄이면 이 호출이 다른 메시지를 막는다. 이 호출을 정리한 뒤 따로 줄인다. [ADR-0040](0040-websocket-inbound-single-thread.md)에서 이 호출을 정리하고 1개로 줄였다.
+- Inbound 스레드 수는 32개 그대로 둔다. `broadcastRouletteSpin`이 `roomService.spinRoulette`를 동기로 불러서, 스레드를 줄이면 이 호출이 다른 메시지를 막는다. 이 호출을 정리한 뒤 따로 줄인다.
 - 이 코드로 팀 환경에서 부하를 다시 재는 일은 후속으로 남긴다.

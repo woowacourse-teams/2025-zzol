@@ -261,7 +261,7 @@ class RoomServiceTest extends RoomModuleServiceTest {
         // when
         Winner winner = roomService.pickRouletteWinner(createdRoom.getJoinCode().getValue(), hostName);
 
-        // then — 당첨자만 뽑고, DONE 전이는 스핀 이벤트를 소비할 때 한다
+        // then
         assertThat(createdRoom.getPlayers().stream().map(Player::getName)).contains(winner.name());
         assertThat(createdRoom.getRoomState()).isEqualTo(RoomState.ROULETTE);
     }
@@ -285,7 +285,7 @@ class RoomServiceTest extends RoomModuleServiceTest {
 
     @Test
     void 룰렛을_연달아_돌리면_먼저_소비한_스핀만_반영한다() {
-        // given — 핸들러는 방 상태를 바꾸지 않아서 두 번 눌러도 둘 다 당첨자를 뽑는다
+        // given
         String hostName = "호스트";
         Room createdRoom = roomService.createRoom(hostName).room();
         JoinCode joinCode = createdRoom.getJoinCode();

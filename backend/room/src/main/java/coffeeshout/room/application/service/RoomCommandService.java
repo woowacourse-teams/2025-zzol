@@ -46,9 +46,6 @@ public class RoomCommandService {
         });
     }
 
-    /**
-     * 룰렛을 끝내 {@code DONE}으로 전이한다. 이미 룰렛 단계가 아니면 false를 돌려준다.
-     */
     public boolean finishRoulette(JoinCode joinCode) {
         return mutateAndGet(joinCode, Room::finishRoulette);
     }

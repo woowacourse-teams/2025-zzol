@@ -135,11 +135,6 @@ public class RoomService {
                 room -> String.format("joinCode=%s, playerName=%s", joinCode, resolvedName));
     }
 
-    /**
-     * 룰렛 당첨자를 뽑는다. 방 상태는 바꾸지 않는다({@code DONE} 전이는 {@link #spinRoulette(RouletteSpinEvent)}).
-     * WebSocket Inbound 스레드에서 불리므로 메모리 조회와 계산만 한다. 상태를 바꾸면 방 참여 상태 알림이 따라 나가
-     * DB 조회가 이 스레드를 붙잡는다.
-     */
     public Winner pickRouletteWinner(String joinCode, String hostName) {
         final Room room = roomQueryService.getByJoinCode(new JoinCode(joinCode));
         return room.pickRouletteWinner(room.findPlayer(new PlayerName(hostName)), new Roulette(new RoulettePicker()));
@@ -270,10 +265,6 @@ public class RoomService {
         eventPublisher.publishEvent(new RouletteShownEvent(event.joinCode(), roomState));
     }
 
-    /**
-     * 스핀 이벤트를 반영한다. 모든 인스턴스가 같은 순서로 소비하므로, 방을 {@code DONE}으로 바꾼 첫 이벤트만
-     * 결과를 저장하고 알린다. 핸들러는 방 상태를 바꾸지 않아서, 호스트가 연달아 누르면 두 번째 이벤트도 여기까지 온다.
-     */
     public void spinRoulette(RouletteSpinEvent event) {
         final JoinCode joinCode = new JoinCode(event.joinCode());
         if (!roomCommandService.finishRoulette(joinCode)) {

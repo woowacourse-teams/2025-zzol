@@ -16,6 +16,10 @@ class WebSocketMessageBrokerConfigTest extends WebsocketModuleIntegrationTest {
     @Qualifier("clientOutboundChannel")
     MessageChannel clientOutboundChannel;
 
+    @Autowired
+    @Qualifier("clientInboundChannel")
+    MessageChannel clientInboundChannel;
+
     /**
      * clientOutboundChannel은 16스레드 풀이라(WebSocketMessageBrokerConfig#configureClientOutboundChannel)
      * 순서 보존 설정이 없으면 같은 세션으로 가는 브로드캐스트가 뒤바뀐 순서로 도착할 수 있다.
@@ -32,9 +36,15 @@ class WebSocketMessageBrokerConfigTest extends WebsocketModuleIntegrationTest {
     }
 
     @Test
-    void 클라이언트_인바운드_채널은_스레드_하나로_처리한다(
+    void 클라이언트_인바운드_채널은_스레드_둘로_처리한다(
             @Autowired @Qualifier("clientInboundChannelExecutor") ThreadPoolTaskExecutor clientInboundChannelExecutor) {
-        assertThat(clientInboundChannelExecutor.getCorePoolSize()).isEqualTo(1);
-        assertThat(clientInboundChannelExecutor.getMaxPoolSize()).isEqualTo(1);
+        assertThat(clientInboundChannelExecutor.getCorePoolSize()).isEqualTo(2);
+        assertThat(clientInboundChannelExecutor.getMaxPoolSize()).isEqualTo(2);
+    }
+
+    @Test
+    void 클라이언트_인바운드_채널은_세션별_수신_순서를_보존한다() {
+        assertThat(OrderedMessageChannelDecorator.supportsOrderedMessages(clientInboundChannel))
+                .isTrue();
     }
 }

@@ -8,6 +8,8 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 
 import coffeeshout.RoomModuleServiceTest;
 import coffeeshout.gamecommon.JoinCode;
@@ -257,11 +259,51 @@ class RoomServiceTest extends RoomModuleServiceTest {
         ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
 
         // when
-        Winner winner = roomService.spinRoulette(createdRoom.getJoinCode().getValue(), hostName);
+        Winner winner = roomService.pickRouletteWinner(createdRoom.getJoinCode().getValue(), hostName);
+
+        // then — 당첨자만 뽑고, DONE 전이는 스핀 이벤트를 소비할 때 한다
+        assertThat(createdRoom.getPlayers().stream().map(Player::getName)).contains(winner.name());
+        assertThat(createdRoom.getRoomState()).isEqualTo(RoomState.ROULETTE);
+    }
+
+    @Test
+    void 스핀_이벤트를_반영하면_방이_DONE이_된다() {
+        // given
+        String hostName = "호스트";
+        Room createdRoom = roomService.createRoom(hostName).room();
+        JoinCode joinCode = createdRoom.getJoinCode();
+        joinGuest(joinCode, "게스트1");
+        ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
+        Winner winner = roomService.pickRouletteWinner(joinCode.getValue(), hostName);
+
+        // when
+        roomService.spinRoulette(new RouletteSpinEvent(joinCode.getValue(), hostName, winner));
 
         // then
-        assertThat(winner).isNotNull();
-        assertThat(createdRoom.getPlayers().stream().map(Player::getName)).contains(winner.name());
+        assertThat(createdRoom.getRoomState()).isEqualTo(RoomState.DONE);
+    }
+
+    @Test
+    void 룰렛을_연달아_돌리면_먼저_소비한_스핀만_반영한다() {
+        // given — 핸들러는 방 상태를 바꾸지 않아서 두 번 눌러도 둘 다 당첨자를 뽑는다
+        String hostName = "호스트";
+        Room createdRoom = roomService.createRoom(hostName).room();
+        JoinCode joinCode = createdRoom.getJoinCode();
+        joinGuest(joinCode, "게스트1");
+        ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
+        RouletteSpinEvent first = new RouletteSpinEvent(
+                joinCode.getValue(), hostName, roomService.pickRouletteWinner(joinCode.getValue(), hostName));
+        RouletteSpinEvent second = new RouletteSpinEvent(
+                joinCode.getValue(), hostName, roomService.pickRouletteWinner(joinCode.getValue(), hostName));
+
+        // when
+        roomService.spinRoulette(first);
+        roomService.spinRoulette(second);
+
+        // then
+        then(roulettePersistenceService).should().saveRouletteResult(first);
+        then(roulettePersistenceService).should(never()).saveRouletteResult(second);
+        then(delayedRoomRemovalService).should(times(1)).scheduleRemoveFinishedRoom(joinCode);
     }
 
     @Test
@@ -272,7 +314,7 @@ class RoomServiceTest extends RoomModuleServiceTest {
         JoinCode joinCode = createdRoom.getJoinCode();
         joinGuest(joinCode, "게스트1");
         ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
-        Winner winner = roomService.spinRoulette(joinCode.getValue(), hostName);
+        Winner winner = roomService.pickRouletteWinner(joinCode.getValue(), hostName);
 
         // when
         roomService.spinRoulette(new RouletteSpinEvent(joinCode.getValue(), hostName, winner));

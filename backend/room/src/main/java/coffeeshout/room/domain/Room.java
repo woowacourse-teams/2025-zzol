@@ -81,13 +81,27 @@ public class Room {
         this.adjustmentWeight = adjustmentWeight;
     }
 
-    public Winner spinRoulette(Player host, Roulette roulette) {
+    /**
+     * 룰렛 당첨자를 뽑는다. 방 상태는 바꾸지 않는다. {@code DONE} 전이는 스핀 이벤트를 소비할 때
+     * {@link #finishRoulette()}가 한다. 당첨자는 한 곳에서 한 번만 뽑아 이벤트에 실어야 모든 인스턴스가 같은 결과를 쓴다.
+     */
+    public Winner pickRouletteWinner(Player host, Roulette roulette) {
         isTrue(isHost(host), "호스트만 룰렛을 돌릴 수 있습니다.");
         state(hasEnoughPlayers(), "룰렛은 2~9명의 플레이어가 참여해야 시작할 수 있습니다.");
         state(roomState == RoomState.ROULETTE, "게임이 끝나야만 룰렛을 돌릴 수 있습니다.");
-        final Winner winner = roulette.spin(players);
+        return roulette.spin(players);
+    }
+
+    /**
+     * 룰렛을 끝내 {@code DONE}으로 바꾼다. 룰렛 단계가 아니면 바꾸지 않고 false를 돌려준다.
+     * 호스트가 연달아 눌러 스핀 이벤트가 두 개 들어오면, 먼저 소비된 하나만 반영하기 위해서다.
+     */
+    public boolean finishRoulette() {
+        if (roomState != RoomState.ROULETTE) {
+            return false;
+        }
         roomState = RoomState.DONE;
-        return winner;
+        return true;
     }
 
     public boolean isHost(Player player) {

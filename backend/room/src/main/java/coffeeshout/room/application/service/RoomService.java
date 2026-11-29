@@ -135,9 +135,14 @@ public class RoomService {
                 room -> String.format("joinCode=%s, playerName=%s", joinCode, resolvedName));
     }
 
-    public Winner spinRoulette(String joinCode, String hostName) {
-        return roomCommandService.spinRoulette(
-                new JoinCode(joinCode), new PlayerName(hostName), new Roulette(new RoulettePicker()));
+    /**
+     * 룰렛 당첨자를 뽑는다. 방 상태는 바꾸지 않는다({@code DONE} 전이는 {@link #spinRoulette(RouletteSpinEvent)}).
+     * WebSocket Inbound 스레드에서 불리므로 메모리 조회와 계산만 한다. 상태를 바꾸면 방 참여 상태 알림이 따라 나가
+     * DB 조회가 이 스레드를 붙잡는다.
+     */
+    public Winner pickRouletteWinner(String joinCode, String hostName) {
+        final Room room = roomQueryService.getByJoinCode(new JoinCode(joinCode));
+        return room.pickRouletteWinner(room.findPlayer(new PlayerName(hostName)), new Roulette(new RoulettePicker()));
     }
 
     public String generateRandomNicknameForGuest(String joinCode) {
@@ -265,7 +270,16 @@ public class RoomService {
         eventPublisher.publishEvent(new RouletteShownEvent(event.joinCode(), roomState));
     }
 
+    /**
+     * 스핀 이벤트를 반영한다. 모든 인스턴스가 같은 순서로 소비하므로, 방을 {@code DONE}으로 바꾼 첫 이벤트만
+     * 결과를 저장하고 알린다. 핸들러는 방 상태를 바꾸지 않아서, 호스트가 연달아 누르면 두 번째 이벤트도 여기까지 온다.
+     */
     public void spinRoulette(RouletteSpinEvent event) {
+        final JoinCode joinCode = new JoinCode(event.joinCode());
+        if (!roomCommandService.finishRoulette(joinCode)) {
+            log.info("JoinCode[{}] 이미 끝난 룰렛이라 스핀 이벤트를 건너뜀: eventId={}", event.joinCode(), event.eventId());
+            return;
+        }
         log.info(
                 "JoinCode[{}] 룰렛 스핀 이벤트 처리 - 당첨자: {}",
                 event.joinCode(),
@@ -278,7 +292,7 @@ public class RoomService {
 
         // 룰렛이 끝나면 방은 DONE이라 더 쓸 일이 없다. 생성 시 걸어 둔 최대 수명(scheduleRemoveRoom)까지
         // 기다리면 참가자가 그동안 방에 갇힌 것으로 판정된다 — scheduleRemoveFinishedRoom 주석 참고.
-        delayedRoomRemovalService.scheduleRemoveFinishedRoom(new JoinCode(event.joinCode()));
+        delayedRoomRemovalService.scheduleRemoveFinishedRoom(joinCode);
     }
 
     private <T> CompletableFuture<T> processEventAsync(

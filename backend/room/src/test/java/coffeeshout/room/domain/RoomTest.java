@@ -94,7 +94,7 @@ class RoomTest {
     }
 
     @Test
-    void 룰렛을_시작하면_상태가_DONE으로_변하고_한_명은_선택된다() {
+    void 룰렛_당첨자를_뽑아도_방_상태는_바뀌지_않는다() {
         // given
         room.joinGuest(게스트_꾹이);
         room.joinGuest(게스트_루키);
@@ -103,11 +103,39 @@ class RoomTest {
         ReflectionTestUtils.setField(room, "roomState", RoomState.ROULETTE);
         Player host = room.findPlayer(호스트_한스);
 
-        Winner winner = room.spinRoulette(host, roulette);
+        // when
+        Winner winner = room.pickRouletteWinner(host, roulette);
 
-        // when & then
-        assertThat(room.getRoomState()).isEqualTo(RoomState.DONE);
+        // then
         assertThat(winner.name()).isEqualTo(new PlayerName("엠제이"));
+        assertThat(room.getRoomState()).isEqualTo(RoomState.ROULETTE);
+    }
+
+    @Test
+    void 룰렛을_끝내면_상태가_DONE으로_변한다() {
+        // given
+        ReflectionTestUtils.setField(room, "roomState", RoomState.ROULETTE);
+
+        // when
+        boolean finished = room.finishRoulette();
+
+        // then
+        assertThat(finished).isTrue();
+        assertThat(room.getRoomState()).isEqualTo(RoomState.DONE);
+    }
+
+    @Test
+    void 이미_끝난_룰렛은_다시_끝내지_않는다() {
+        // given
+        ReflectionTestUtils.setField(room, "roomState", RoomState.ROULETTE);
+        room.finishRoulette();
+
+        // when
+        boolean finished = room.finishRoulette();
+
+        // then
+        assertThat(finished).isFalse();
+        assertThat(room.getRoomState()).isEqualTo(RoomState.DONE);
     }
 
     @Test
@@ -119,7 +147,7 @@ class RoomTest {
         ReflectionTestUtils.setField(room, "roomState", RoomState.PLAYING);
 
         // when & then
-        assertThatThrownBy(() -> room.spinRoulette(guest, roulette)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> room.pickRouletteWinner(guest, roulette)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
@@ -128,7 +156,7 @@ class RoomTest {
         Player host = room.findPlayer(호스트_한스);
 
         // when & then
-        assertThatThrownBy(() -> room.spinRoulette(host, roulette)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> room.pickRouletteWinner(host, roulette)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -138,7 +166,7 @@ class RoomTest {
         Player host = room.findPlayer(호스트_한스);
 
         // when & then
-        assertThatThrownBy(() -> room.spinRoulette(host, roulette)).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> room.pickRouletteWinner(host, roulette)).isInstanceOf(IllegalStateException.class);
     }
 
     @Test

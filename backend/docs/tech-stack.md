@@ -61,7 +61,7 @@
 - 모든 이벤트는 `BaseEvent`를 구현하는 record로 정의한다
 - WebSocket Handler(`@MessageMapping`)는 `StreamPublisher.publishAsync(StreamKey, BaseEvent)`로 발행하고, 돌려받은 `CompletableFuture`를 그대로 반환한다. StreamKey로 설정(max-length, thread-pool)을 자동 적용한다 ([ADR-0039](adr/0039-websocket-handler-async-stream-publish.md))
   - XADD 응답을 기다리지 않으므로 Inbound 스레드를 붙잡지 않는다. 클라이언트 응답은 Consumer가 따로 보낸다
-  - Inbound 스레드는 2개이고, 같은 세션의 메시지는 도착한 순서대로 처리한다. 스레드가 둘뿐이라 Handler는 메모리 작업과 발행만 한다. DB나 Redis 호출, 상태를 바꿔 알림이 나가는 작업은 Consumer로 보낸다 ([ADR-0040](adr/0040-websocket-inbound-two-threads-receive-order.md))
+  - Inbound 스레드는 1개다. 모든 세션의 메시지를 차례로 처리하므로 Handler는 메모리 작업과 발행만 한다. DB나 Redis 호출, 상태를 바꿔 알림이 나가는 작업은 Consumer로 보낸다 ([ADR-0040](adr/0040-websocket-inbound-single-thread.md))
   - 발행이 나중에 실패하면 Spring이 반환된 future의 실패를 `@MessageExceptionHandler`로 넘겨 보낸 사용자에게 에러를 보낸다. future를 반환하지 않으면 실패 알림이 사라지므로 ArchUnit `WebSocketHandlerArchitectureTest`가 반환을 강제한다
   - 응답을 기다리는 명령 수는 `RedisConfig`가 Lettuce `requestQueueSize`로 커넥션마다 10,000건까지 둔다. 넘으면 Lettuce가 바로 실패시키고, 이 실패도 위와 같이 보낸 사용자에게 알린다
   - XADD 왕복 시간은 `redis.stream.publish.async.duration`으로 본다. 실패 수는 그중 `outcome=error`의 count다

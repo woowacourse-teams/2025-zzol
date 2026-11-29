@@ -78,7 +78,6 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
                 .setAllowedOriginPatterns("*")
                 .addInterceptors(shutdownAwareHandshakeInterceptor)
                 .withSockJS();
-        registry.setPreserveReceiveOrder(true);
     }
 
     @Override
@@ -87,8 +86,8 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
                 .interceptors(
                         stompPrincipalInterceptor, webSocketRateLimitInterceptor, webSocketInboundMetricInterceptor)
                 .taskExecutor()
-                .corePoolSize(2)
-                .maxPoolSize(2)
+                .corePoolSize(1)
+                .maxPoolSize(1)
                 .queueCapacity(2048)
                 .keepAliveSeconds(60);
     }

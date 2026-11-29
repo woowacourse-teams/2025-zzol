@@ -82,8 +82,6 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
 
     @Override
     public void configureClientInboundChannel(ChannelRegistration registration) {
-        // 핸들러는 Stream 발행을 Lettuce에 넘기고 바로 돌아오므로(ADR-0039) 스레드 1개로 충분하다(ADR-0040).
-        // 이 스레드는 모든 세션의 메시지를 차례로 처리한다. 핸들러에서 I/O를 기다리면 다른 방의 메시지까지 멈춘다.
         registration
                 .interceptors(
                         stompPrincipalInterceptor, webSocketRateLimitInterceptor, webSocketInboundMetricInterceptor)

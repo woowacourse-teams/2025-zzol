@@ -31,10 +31,6 @@ class WebSocketMessageBrokerConfigTest extends WebsocketModuleIntegrationTest {
                 .isTrue();
     }
 
-    /**
-     * 핸들러가 발행을 기다리지 않으므로 Inbound는 스레드 1개로 둔다(ADR-0040). 스레드를 다시 늘리면 같은 세션의
-     * 메시지가 서로 다른 스레드에서 처리돼 도착 순서와 처리 순서가 어긋날 수 있다.
-     */
     @Test
     void 클라이언트_인바운드_채널은_스레드_하나로_처리한다(
             @Autowired @Qualifier("clientInboundChannelExecutor") ThreadPoolTaskExecutor clientInboundChannelExecutor) {

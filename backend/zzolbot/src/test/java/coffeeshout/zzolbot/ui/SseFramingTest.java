@@ -30,14 +30,14 @@ class SseFramingTest {
 
     @Test
     void 줄바꿈이_있는_답변은_줄마다_data_가_붙는다() {
-        assertThat(wireOf("첫 줄\n둘째 줄")).isEqualTo("event:result\ndata:첫 줄\ndata:둘째 줄\n\n");
+        assertThat(wireOf("첫 줄\n둘째 줄")).isEqualTo("event:result\ndata: 첫 줄\ndata: 둘째 줄\n\n");
     }
 
     @Test
     void 답변_속_빈_줄은_내용이_없는_data_로_나간다() {
         // 여기서 진짜 빈 줄이 나가면 그 자리가 이벤트 끝으로 읽혀, 파서가 앞부분만 답으로
         // 잡고 뒤를 버린다. LLM 답변은 대개 문단이 여럿이라 늘 걸리는 자리다.
-        assertThat(wireOf("가\n\n나")).isEqualTo("event:result\ndata:가\ndata:\ndata:나\n\n");
+        assertThat(wireOf("가\n\n나")).isEqualTo("event:result\ndata: 가\ndata: \ndata: 나\n\n");
     }
 
     @Test

@@ -124,6 +124,16 @@ class WsCatalogContractTest extends IntegrationTestSupport {
         return mapper.writer(printer).writeValueAsString(value) + "\n";
     }
 
+    /** swagger-core 3 의 {@code Json.mapper()} 는 Jackson 3 라 같은 포맷을 Jackson 3 타입으로 맞춘다. */
+    private static String serialize(tools.jackson.databind.ObjectMapper mapper, Object value) {
+        final tools.jackson.core.util.DefaultIndenter indenter =
+                new tools.jackson.core.util.DefaultIndenter("  ", "\n");
+        final tools.jackson.core.util.DefaultPrettyPrinter printer = new tools.jackson.core.util.DefaultPrettyPrinter()
+                .withObjectIndenter(indenter)
+                .withArrayIndenter(indenter);
+        return mapper.writer().with(printer).writeValueAsString(value) + "\n";
+    }
+
     private Stream<Class<?>> componentClasses() {
         return applicationContext.getBeansWithAnnotation(Component.class).values().stream()
                 .map(AopUtils::getTargetClass)

@@ -14,6 +14,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
+import tools.jackson.core.util.DefaultIndenter;
+import tools.jackson.core.util.DefaultPrettyPrinter;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -78,5 +80,16 @@ final class WsOpenApiEmitter {
             }
         }
         record.setRequired(required);
+    }
+
+    /**
+     * swagger 모델은 swagger-core 의 {@link Json#mapper()} 로 써야 필드 이름과 생략 규칙이 맞는다. 이 mapper 는
+     * Jackson 3 이다. 줄바꿈은 OS 와 관계없이 {@code \n} 으로 못 박는다.
+     */
+    static String toJson(OpenAPI doc) {
+        final DefaultIndenter indenter = new DefaultIndenter("  ", "\n");
+        final DefaultPrettyPrinter printer =
+                new DefaultPrettyPrinter().withObjectIndenter(indenter).withArrayIndenter(indenter);
+        return Json.mapper().writer().with(printer).writeValueAsString(doc) + "\n";
     }
 }

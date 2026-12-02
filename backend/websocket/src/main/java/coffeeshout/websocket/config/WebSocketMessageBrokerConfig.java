@@ -86,8 +86,8 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
                 .interceptors(
                         stompPrincipalInterceptor, webSocketRateLimitInterceptor, webSocketInboundMetricInterceptor)
                 .taskExecutor()
-                .corePoolSize(32)
-                .maxPoolSize(32)
+                .corePoolSize(1)
+                .maxPoolSize(1)
                 .queueCapacity(2048)
                 .keepAliveSeconds(60);
     }

@@ -9,9 +9,7 @@ import coffeeshout.room.domain.RoomState;
 import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.player.PlayerName;
 import coffeeshout.room.domain.player.PlayerType;
-import coffeeshout.room.domain.player.Winner;
 import coffeeshout.room.domain.repository.RoomRepository;
-import coffeeshout.room.domain.roulette.Roulette;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -48,11 +46,8 @@ public class RoomCommandService {
         });
     }
 
-    /**
-     * 룰렛 실행 — 당첨자를 뽑고 {@code DONE}으로 전이한다.
-     */
-    public Winner spinRoulette(JoinCode joinCode, PlayerName hostName, Roulette roulette) {
-        return mutateAndGet(joinCode, room -> room.spinRoulette(room.findPlayer(hostName), roulette));
+    public boolean finishRoulette(JoinCode joinCode) {
+        return mutateAndGet(joinCode, Room::finishRoulette);
     }
 
     /**

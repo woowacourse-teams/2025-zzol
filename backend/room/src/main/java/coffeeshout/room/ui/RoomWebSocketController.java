@@ -75,7 +75,7 @@ public class RoomWebSocketController {
             description = "룰렛 게임 실행 및 당첨자 발표")
     public CompletableFuture<Void> broadcastRouletteSpin(
             @DestinationVariable String joinCode, @Payload RouletteSpinMessage message) {
-        final Winner winner = roomService.spinRoulette(joinCode, message.hostName());
+        final Winner winner = roomService.pickRouletteWinner(joinCode, message.hostName());
         final BaseEvent event = new RouletteSpinEvent(joinCode, message.hostName(), winner);
         return streamPublisher.publishAsync(RoomStreamKey.BROADCAST, event);
     }

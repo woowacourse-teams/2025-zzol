@@ -35,7 +35,7 @@ public class RoomLogAspect {
 
     @AfterReturning(
             value =
-                    "execution(* coffeeshout.room.application.service.RoomService.spinRoulette(..)) && args(joinCode, hostName)",
+                    "execution(* coffeeshout.room.application.service.RoomService.pickRouletteWinner(..)) && args(joinCode, hostName)",
             returning = "winner",
             argNames = "joinCode,hostName,winner")
     public void logSpinRoulette(String joinCode, String hostName, Winner winner) {

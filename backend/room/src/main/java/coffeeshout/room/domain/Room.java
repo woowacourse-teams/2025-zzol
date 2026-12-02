@@ -81,13 +81,19 @@ public class Room {
         this.adjustmentWeight = adjustmentWeight;
     }
 
-    public Winner spinRoulette(Player host, Roulette roulette) {
+    public Winner pickRouletteWinner(Player host, Roulette roulette) {
         isTrue(isHost(host), "호스트만 룰렛을 돌릴 수 있습니다.");
         state(hasEnoughPlayers(), "룰렛은 2~9명의 플레이어가 참여해야 시작할 수 있습니다.");
         state(roomState == RoomState.ROULETTE, "게임이 끝나야만 룰렛을 돌릴 수 있습니다.");
-        final Winner winner = roulette.spin(players);
+        return roulette.spin(players);
+    }
+
+    public boolean finishRoulette() {
+        if (roomState != RoomState.ROULETTE) {
+            return false;
+        }
         roomState = RoomState.DONE;
-        return winner;
+        return true;
     }
 
     public boolean isHost(Player player) {

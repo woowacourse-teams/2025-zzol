@@ -135,9 +135,9 @@ public class RoomService {
                 room -> String.format("joinCode=%s, playerName=%s", joinCode, resolvedName));
     }
 
-    public Winner spinRoulette(String joinCode, String hostName) {
-        return roomCommandService.spinRoulette(
-                new JoinCode(joinCode), new PlayerName(hostName), new Roulette(new RoulettePicker()));
+    public Winner pickRouletteWinner(String joinCode, String hostName) {
+        final Room room = roomQueryService.getByJoinCode(new JoinCode(joinCode));
+        return room.pickRouletteWinner(room.findPlayer(new PlayerName(hostName)), new Roulette(new RoulettePicker()));
     }
 
     public String generateRandomNicknameForGuest(String joinCode) {
@@ -266,6 +266,11 @@ public class RoomService {
     }
 
     public void spinRoulette(RouletteSpinEvent event) {
+        final JoinCode joinCode = new JoinCode(event.joinCode());
+        if (!roomCommandService.finishRoulette(joinCode)) {
+            log.info("JoinCode[{}] 이미 끝난 룰렛이라 스핀 이벤트를 건너뜀: eventId={}", event.joinCode(), event.eventId());
+            return;
+        }
         log.info(
                 "JoinCode[{}] 룰렛 스핀 이벤트 처리 - 당첨자: {}",
                 event.joinCode(),
@@ -278,7 +283,7 @@ public class RoomService {
 
         // 룰렛이 끝나면 방은 DONE이라 더 쓸 일이 없다. 생성 시 걸어 둔 최대 수명(scheduleRemoveRoom)까지
         // 기다리면 참가자가 그동안 방에 갇힌 것으로 판정된다 — scheduleRemoveFinishedRoom 주석 참고.
-        delayedRoomRemovalService.scheduleRemoveFinishedRoom(new JoinCode(event.joinCode()));
+        delayedRoomRemovalService.scheduleRemoveFinishedRoom(joinCode);
     }
 
     private <T> CompletableFuture<T> processEventAsync(

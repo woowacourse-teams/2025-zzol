@@ -8,6 +8,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.messaging.MessageChannel;
 import org.springframework.messaging.simp.broker.OrderedMessageChannelDecorator;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 class WebSocketMessageBrokerConfigTest extends WebsocketModuleIntegrationTest {
 
@@ -28,5 +29,12 @@ class WebSocketMessageBrokerConfigTest extends WebsocketModuleIntegrationTest {
     void 클라이언트_아웃바운드_채널은_발행_순서를_보존한다() {
         assertThat(OrderedMessageChannelDecorator.supportsOrderedMessages(clientOutboundChannel))
                 .isTrue();
+    }
+
+    @Test
+    void 클라이언트_인바운드_채널은_스레드_하나로_처리한다(
+            @Autowired @Qualifier("clientInboundChannelExecutor") ThreadPoolTaskExecutor clientInboundChannelExecutor) {
+        assertThat(clientInboundChannelExecutor.getCorePoolSize()).isEqualTo(1);
+        assertThat(clientInboundChannelExecutor.getMaxPoolSize()).isEqualTo(1);
     }
 }

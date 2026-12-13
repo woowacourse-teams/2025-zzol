@@ -16,6 +16,7 @@ import coffeeshout.room.domain.roulette.ProbabilityCalculator;
 import coffeeshout.room.domain.roulette.Roulette;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 @Getter
@@ -31,6 +32,10 @@ public class Room {
     private RoomState roomState;
     private double adjustmentWeight;
     private QrCode qrCode;
+
+    // 게임을 시작하기 직전의 방 상태. 게임 중에 뜬 스냅샷이 이 상태를 담는다(ADR-0042)
+    @Getter(AccessLevel.NONE)
+    private RoomState stateBeforePlaying;
 
     public Room(JoinCode joinCode, PlayerName hostName, double adjustmentWeight) {
         this(joinCode, hostName, null, adjustmentWeight);
@@ -70,11 +75,15 @@ public class Room {
         return new Room(snapshot);
     }
 
+    /**
+     * 진행 중인 게임은 스냅샷에 담지 않는다. 게임 중이면 방 상태만 그 게임을 시작하기 전 값으로 담는다.
+     * 명단과 호스트는 게임 중에도 바뀔 수 있어 지금 값을 담는다(ADR-0042).
+     */
     public RoomStateSnapshot toSnapshot() {
         return new RoomStateSnapshot(
                 joinCode.getValue(),
                 host.getName().value(),
-                roomState,
+                stateForSnapshot(),
                 adjustmentWeight,
                 qrCode.getUrl(),
                 qrCode.getStatus(),
@@ -172,7 +181,17 @@ public class Room {
     }
 
     public void markPlaying() {
+        if (roomState != RoomState.PLAYING) {
+            this.stateBeforePlaying = roomState;
+        }
         this.roomState = RoomState.PLAYING;
+    }
+
+    private RoomState stateForSnapshot() {
+        if (roomState != RoomState.PLAYING) {
+            return roomState;
+        }
+        return stateBeforePlaying != null ? stateBeforePlaying : RoomState.READY;
     }
 
     private boolean isPlayableState() {

@@ -4,8 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import coffeeshout.global.exception.custom.BusinessException;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.RepeatedTest;
 import org.junit.jupiter.api.Test;
@@ -95,5 +98,30 @@ class ColorUsageTest {
 
         // then
         assertThat(newColor).isEqualTo(3);
+    }
+
+    // 스냅샷에서 복원한 플레이어의 색을 다시 주면 한 방에 같은 색이 둘 생긴다(ADR-0042).
+    @Test
+    void occupy한_색깔은_pickRandomOne이_주지_않는다() {
+        // given
+        colorUsage.occupy(3);
+
+        // when
+        final List<Integer> picked = new ArrayList<>();
+        for (int i = 0; i < 8; i++) {
+            picked.add(colorUsage.pickRandomOne());
+        }
+
+        // then
+        assertThat(picked).doesNotContain(3).doesNotHaveDuplicates();
+    }
+
+    @Test
+    void occupy에_범위_밖_인덱스_전달시_예외가발생한다() {
+        // when & then
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThatThrownBy(() -> colorUsage.occupy(-1)).isInstanceOf(BusinessException.class);
+            softly.assertThatThrownBy(() -> colorUsage.occupy(9)).isInstanceOf(BusinessException.class);
+        });
     }
 }

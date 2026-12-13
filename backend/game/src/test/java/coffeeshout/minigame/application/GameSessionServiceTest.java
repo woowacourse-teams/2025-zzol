@@ -25,7 +25,6 @@ import coffeeshout.minigame.event.dto.MiniGameSelectEvent;
 import coffeeshout.minigame.infra.MemoryGameSessionRepository;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -51,6 +50,20 @@ class GameSessionServiceTest {
 
     private Playable game(MiniGameType type) {
         return new StubPlayable(type);
+    }
+
+    private MiniGameFactory factory(MiniGameType type) {
+        return new MiniGameFactory() {
+            @Override
+            public MiniGameType type() {
+                return type;
+            }
+
+            @Override
+            public Playable create(String joinCode) {
+                return new StubPlayable(type);
+            }
+        };
     }
 
     @Nested
@@ -132,20 +145,6 @@ class GameSessionServiceTest {
     @Nested
     @DisplayName("게임 선택 교체(updateGames)")
     class UpdateGames {
-
-        private MiniGameFactory factory(MiniGameType type) {
-            return new MiniGameFactory() {
-                @Override
-                public MiniGameType type() {
-                    return type;
-                }
-
-                @Override
-                public Playable create(String joinCode) {
-                    return new StubPlayable(type);
-                }
-            };
-        }
 
         private GameSessionService serviceWithFactories(MiniGameType... types) {
             final List<MiniGameFactory> factories = new java.util.ArrayList<>();
@@ -346,20 +345,6 @@ class GameSessionServiceTest {
             sut.initSession(JOIN_CODE, HOST);
         }
 
-        private MiniGameFactory factory(MiniGameType type) {
-            return new MiniGameFactory() {
-                @Override
-                public MiniGameType type() {
-                    return type;
-                }
-
-                @Override
-                public Playable create(String joinCode) {
-                    return new StubPlayable(type);
-                }
-            };
-        }
-
         private void 게임을_선택한다(MiniGameType... types) {
             sut.updateGames(new MiniGameSelectEvent(JOIN_CODE.getValue(), HOST.getName(), List.of(types)));
         }
@@ -428,36 +413,61 @@ class GameSessionServiceTest {
             assertThat(snapshotStore.find(JOIN_CODE)).isEmpty();
         }
 
+        // 게임 중에도 호스트는 승계된다. 이 변경이 빠지면 복원한 세션의 호스트가 나간 사람이라 다음 게임을 시작하지 못한다.
         @Test
-        void 스냅샷으로_세션을_메모리에_다시_만든다() {
-            // given: 세션이 메모리에서 사라졌다
+        void 게임_중에_호스트가_바뀌면_스냅샷의_호스트도_바뀐다() {
+            // given
             게임을_선택한다(MiniGameType.CARD_GAME);
-            repository.deleteByJoinCode(JOIN_CODE);
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
 
             // when
-            final Optional<GameSession> restored = sut.restoreFromSnapshot(JOIN_CODE);
+            sut.updateHost(JOIN_CODE, GUEST);
 
             // then
+            final GameSessionSnapshot snapshot = snapshotStore.find(JOIN_CODE).orElseThrow();
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(restored).isPresent();
-                softly.assertThat(sut.getSession(JOIN_CODE).getHost()).isEqualTo(HOST);
-                softly.assertThat(sut.getSelectedTypes(JOIN_CODE)).containsExactly(MiniGameType.CARD_GAME);
+                softly.assertThat(snapshot.host().name()).isEqualTo(GUEST.getName());
+                softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(snapshot.pendingGames()).containsExactly(MiniGameType.CARD_GAME);
             });
         }
 
         @Test
-        void 스냅샷이_없으면_복원하지_않는다() {
+        void 마지막_게임이_끝나면_스냅샷의_상태가_DONE이_된다() {
             // given
-            sut.deleteSession(JOIN_CODE);
+            게임을_선택한다(MiniGameType.CARD_GAME);
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
 
             // when
-            final Optional<GameSession> restored = sut.restoreFromSnapshot(JOIN_CODE);
+            sut.finishGame(JOIN_CODE);
 
             // then
-            SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(restored).isEmpty();
-                softly.assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
-            });
+            assertThat(snapshotStore.find(JOIN_CODE).orElseThrow().status()).isEqualTo(GameSessionStatus.DONE);
+        }
+
+        // 세션의 원본은 메모리다. 스냅샷을 쓰지 못해도 게임은 이어져야 한다.
+        @Test
+        void 스냅샷_저장에_실패해도_세션_변경은_반영된다() {
+            // given
+            snapshotStore.failOnSave();
+
+            // when
+            게임을_선택한다(MiniGameType.CARD_GAME);
+
+            // then
+            assertThat(sut.getSelectedTypes(JOIN_CODE)).containsExactly(MiniGameType.CARD_GAME);
+        }
+
+        @Test
+        void 스냅샷_삭제에_실패해도_세션은_삭제된다() {
+            // given
+            snapshotStore.failOnDelete();
+
+            // when
+            sut.deleteSession(JOIN_CODE);
+
+            // then
+            assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
         }
     }
 }

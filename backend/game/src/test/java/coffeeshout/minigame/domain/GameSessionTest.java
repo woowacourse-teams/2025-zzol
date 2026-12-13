@@ -447,6 +447,39 @@ class GameSessionTest {
                     .containsExactly(tuple("꾹이", 1L, 3), tuple("루키", null, 5));
         }
 
+        // 진행 중인 게임은 스냅샷에 없다. 게임 중에 복원한 세션은 그 게임을 다시 시작할 수 있어야 한다.
+        @Test
+        void 게임_중에_뜬_스냅샷은_진행_중인_게임을_대기열_맨_앞에_담는다() {
+            // given
+            final GameSession original = 게임_하나를_끝낸_세션();
+            original.startNextGame(HOST, List.of(꾹이, 루키));
+
+            // when
+            final GameSessionSnapshot snapshot = original.toSnapshot();
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(snapshot.pendingGames()).containsExactly(MiniGameType.RACING_GAME);
+                softly.assertThat(snapshot.completedGames())
+                        .extracting(GameSessionSnapshot.CompletedGameState::type)
+                        .containsExactly(MiniGameType.CARD_GAME);
+            });
+        }
+
+        @Test
+        void 게임_중에_바뀐_호스트는_스냅샷에_담긴다() {
+            // given
+            session.replaceGames(HOST, List.of(game(MiniGameType.CARD_GAME)));
+            session.startNextGame(HOST, List.of(HOST, GUEST));
+
+            // when
+            session.updateHost(GUEST);
+
+            // then
+            assertThat(session.toSnapshot().host().name()).isEqualTo(GUEST.getName());
+        }
+
         @Test
         void 복원한_세션은_대기_중인_다음_게임을_시작할_수_있다() {
             // given

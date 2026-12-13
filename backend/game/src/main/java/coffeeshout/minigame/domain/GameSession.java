@@ -70,13 +70,30 @@ public class GameSession {
                 snapshot.status());
     }
 
+    /**
+     * 진행 중인 게임은 스냅샷에 담지 않는다. 게임 중이면 그 게임을 대기열 맨 앞으로 되돌려, 시작하기 전
+     * 모습으로 담는다. 진행 중인 게임은 완료 목록의 마지막에 들어 있다. 호스트는 게임 중에도 바뀔 수 있어
+     * 지금 값을 담는다(ADR-0042).
+     */
     public GameSessionSnapshot toSnapshot() {
+        if (status != GameSessionStatus.PLAYING) {
+            return snapshotOf(status, getSelectedTypes(), completedGames);
+        }
+        final List<MiniGameType> pendingWithCurrent = new ArrayList<>();
+        pendingWithCurrent.add(completedGames.getLast().getMiniGameType());
+        pendingWithCurrent.addAll(getSelectedTypes());
+        return snapshotOf(
+                GameSessionStatus.READY, pendingWithCurrent, completedGames.subList(0, completedGames.size() - 1));
+    }
+
+    private GameSessionSnapshot snapshotOf(
+            GameSessionStatus snapshotStatus, List<MiniGameType> pendingTypes, List<Playable> finishedGames) {
         return new GameSessionSnapshot(
                 joinCode.getValue(),
                 GamerState.from(host),
-                status,
-                getSelectedTypes(),
-                completedGames.stream().map(CompletedGame::toState).toList());
+                snapshotStatus,
+                pendingTypes,
+                finishedGames.stream().map(CompletedGame::toState).toList());
     }
 
     /**

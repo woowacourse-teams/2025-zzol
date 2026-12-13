@@ -534,6 +534,49 @@ class RoomTest {
                     .isNotEqualTo(restored.findPlayer(게스트_꾹이).getProbability());
         }
 
+        // 진행 중인 게임은 스냅샷에 없다. 게임 중에 복원한 방은 그 게임을 다시 시작할 수 있어야 한다.
+        @Test
+        void 게임_중에_뜬_스냅샷은_게임을_시작하기_전_방_상태를_담는다() {
+            // given
+            room.joinGuest(게스트_루키);
+            room.markPlaying();
+
+            // when
+            final RoomStateSnapshot snapshot = room.toSnapshot();
+
+            // then
+            assertThat(snapshot.roomState()).isEqualTo(RoomState.READY);
+        }
+
+        @Test
+        void 룰렛_화면에서_시작한_게임_중에_뜬_스냅샷은_룰렛_상태를_담는다() {
+            // given
+            room.joinGuest(게스트_루키);
+            room.showRoulette();
+            room.markPlaying();
+
+            // when
+            final RoomStateSnapshot snapshot = room.toSnapshot();
+
+            // then
+            assertThat(snapshot.roomState()).isEqualTo(RoomState.ROULETTE);
+        }
+
+        @Test
+        void 게임_중에_나간_플레이어는_스냅샷에_담기지_않는다() {
+            // given
+            room.joinGuest(게스트_루키);
+            room.markPlaying();
+
+            // when
+            room.removePlayer(게스트_루키);
+
+            // then
+            assertThat(room.toSnapshot().players())
+                    .extracting(RoomStateSnapshot.PlayerState::name)
+                    .containsExactly("한스");
+        }
+
         @Test
         void 복원한_방의_호스트는_명단에_있는_플레이어와_같은_객체다() {
             // when

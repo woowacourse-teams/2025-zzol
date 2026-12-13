@@ -138,6 +138,18 @@ class NunchiScoreTest {
     @Nested
     class 점수_값으로_계층을_가릴_때 {
 
+        // 밴드의 경계다. 충돌 밴드는 1e15에서, 미입력은 1e18에서 시작한다.
+        @Test
+        void 밴드의_경계값을_바로_위_계층으로_가린다() {
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(NunchiScore.tierOf(999_999_999_999_999L)).isEqualTo(NunchiTier.SOLO);
+                softly.assertThat(NunchiScore.tierOf(1_000_000_000_000_000L)).isEqualTo(NunchiTier.COLLISION);
+                softly.assertThat(NunchiScore.tierOf(999_999_999_999_999_999L)).isEqualTo(NunchiTier.COLLISION);
+                softly.assertThat(NunchiScore.tierOf(1_000_000_000_000_000_000L))
+                        .isEqualTo(NunchiTier.MISS);
+            });
+        }
+
         @Test
         void 점수의_값만으로_원래_계층을_구한다() {
             // given

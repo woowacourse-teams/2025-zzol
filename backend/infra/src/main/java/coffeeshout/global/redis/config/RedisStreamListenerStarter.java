@@ -55,6 +55,10 @@ public class RedisStreamListenerStarter {
     // 스트림별 소비 카운터. 리스너를 만든 스트림에만 생기므로 이 맵의 키 집합이 곧
     // RedisStreamConsumptionStalled 룰의 대상이다(#1744).
     private final Map<String, Counter> consumedCounters = new ConcurrentHashMap<>();
+    // 스트림별로 최근에 받은 eventId. 같은 이벤트가 레코드 둘로 들어와도 한 번만 실행하려고 둔다(#1938).
+    // 인스턴스마다 모든 이벤트를 한 번씩 적용해야 하므로 Redis가 아니라 인스턴스 메모리에 둔다.
+    private final Map<String, RecentEventIds> recentEventIds = new ConcurrentHashMap<>();
+    private final Map<String, Counter> duplicatedCounters = new ConcurrentHashMap<>();
 
     public RedisStreamListenerStarter(
             RedisStreamProperties properties,
@@ -198,6 +202,15 @@ public class RedisStreamListenerStarter {
         }
         try {
             final BaseEvent event = redisObjectMapper.readValue(payload, BaseEvent.class);
+            if (isAlreadyReceived(message.getStream(), event)) {
+                log.warn(
+                        "이미 받은 이벤트라 건너뜁니다: stream={}, recordId={}, eventId={}",
+                        message.getStream(),
+                        message.getId(),
+                        event.eventId());
+                countDuplicated(message.getStream());
+                return;
+            }
             streamTracePropagator.runInConsumerScope(
                     fields, EventTypeName.of(event), () -> eventDispatcher.handle(message.getStream(), event));
         } catch (JsonProcessingException e) {
@@ -207,6 +220,35 @@ public class RedisStreamListenerStarter {
             // 재던지면 구독이 cancel될 수 있으므로 로깅만 한다 (컨슈머 그룹 미사용 — 재전달 이득 없음)
             log.error("예외가 발생했습니다.", e);
         }
+    }
+
+    // 발행 쪽 Lettuce는 재연결하면 응답을 받지 못한 XADD를 다시 보내고, Outbox도 같은 이벤트를 다시 발행할 수 있다.
+    // 둘 다 레코드 ID는 다르고 eventId는 같은 레코드를 만든다. 기억하는 개수는 그 스트림의 max-length다.
+    // 스트림에 남아 있을 수 있는 범위 안에서 들어온 중복을 걸러낸다.
+    private boolean isAlreadyReceived(String streamKey, BaseEvent event) {
+        if (event.eventId() == null) {
+            return false;
+        }
+        return !recentEventIds
+                .computeIfAbsent(streamKey, key -> new RecentEventIds(properties.maxLength(key)))
+                .add(event.eventId());
+    }
+
+    private void countDuplicated(String streamKey) {
+        try {
+            duplicatedCounters
+                    .computeIfAbsent(streamKey, this::registerDuplicatedCounter)
+                    .increment();
+        } catch (Exception e) {
+            log.warn("Redis Stream 중복 카운터 기록 실패: stream={}", streamKey, e);
+        }
+    }
+
+    private Counter registerDuplicatedCounter(String streamKey) {
+        return Counter.builder("redis.stream.duplicated")
+                .description("이미 받은 eventId라 건너뛴 Redis Stream 메시지 수")
+                .tag("stream", streamKey)
+                .register(meterRegistry);
     }
 
     private void countConsumed(String streamKey) {

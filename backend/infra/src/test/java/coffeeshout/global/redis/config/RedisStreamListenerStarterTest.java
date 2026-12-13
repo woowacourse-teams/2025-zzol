@@ -11,6 +11,7 @@ import static org.mockito.BDDMockito.willReturn;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
@@ -31,6 +32,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.io.IOException;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -449,6 +451,72 @@ class RedisStreamListenerStarterTest {
             assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(2.0);
         }
 
+        // Lettuce는 재연결하면 응답을 받지 못한 XADD를 다시 보낸다. 그러면 레코드 ID만 다르고
+        // eventId가 같은 레코드가 스트림에 둘 생긴다(#1938).
+        @Test
+        void 같은_eventId의_레코드를_두_번_받으면_한_번만_위임한다() throws JsonProcessingException {
+            // given
+            stubPropagatorToRunTask();
+            given(properties.maxLength(STREAM_KEY)).willReturn(100);
+            final String payload = objectMapper.writeValueAsString(BaseEventDummy.페이로드("재전송된 메시지"));
+
+            // when
+            starter.onMessage(메시지(payload));
+            starter.onMessage(메시지(payload));
+
+            // then
+            verify(eventDispatcher, times(1)).handle(eq(STREAM_KEY), any());
+        }
+
+        @Test
+        void eventId가_다른_레코드는_각각_위임한다() throws JsonProcessingException {
+            // given
+            stubPropagatorToRunTask();
+            given(properties.maxLength(STREAM_KEY)).willReturn(100);
+
+            // when
+            starter.onMessage(메시지(objectMapper.writeValueAsString(BaseEventDummy.페이로드("첫 번째"))));
+            starter.onMessage(메시지(objectMapper.writeValueAsString(BaseEventDummy.페이로드("두 번째"))));
+
+            // then
+            verify(eventDispatcher, times(2)).handle(eq(STREAM_KEY), any());
+        }
+
+        // eventId가 없으면 같은 이벤트인지 가릴 수 없다. 버리는 것보다 실행하는 쪽을 택한다.
+        @Test
+        void eventId가_없는_이벤트는_중복으로_보지_않는다() throws JsonProcessingException {
+            // given
+            stubPropagatorToRunTask();
+            final String payload =
+                    objectMapper.writeValueAsString(new BaseEventDummy(null, Instant.now(), "eventId 없음"));
+
+            // when
+            starter.onMessage(메시지(payload));
+            starter.onMessage(메시지(payload));
+
+            // then
+            verify(eventDispatcher, times(2)).handle(eq(STREAM_KEY), any());
+        }
+
+        // 중복 수신이 운영에서 실제로 얼마나 일어나는지 보려고 센다.
+        @Test
+        void 중복으로_건너뛴_레코드는_중복_카운터에_집계한다() throws JsonProcessingException {
+            // given
+            stubPropagatorToRunTask();
+            given(properties.maxLength(STREAM_KEY)).willReturn(100);
+            final String payload = objectMapper.writeValueAsString(BaseEventDummy.페이로드("재전송된 메시지"));
+
+            // when
+            starter.onMessage(메시지(payload));
+            starter.onMessage(메시지(payload));
+
+            // then: 중복도 Redis에서 꺼내 온 것이라 소비 카운터에는 둘 다 잡힌다
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(중복_카운터(STREAM_KEY).count()).isEqualTo(1.0);
+                softly.assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(2.0);
+            });
+        }
+
         private void stubPropagatorToRunTask() {
             willAnswer(invocation -> {
                         invocation.getArgument(2, Runnable.class).run();
@@ -462,6 +530,13 @@ class RedisStreamListenerStarterTest {
     private Counter 소비_카운터(String streamKey) {
         return meterRegistry
                 .find("redis.stream.consumed")
+                .tag("stream", streamKey)
+                .counter();
+    }
+
+    private Counter 중복_카운터(String streamKey) {
+        return meterRegistry
+                .find("redis.stream.duplicated")
                 .tag("stream", streamKey)
                 .counter();
     }

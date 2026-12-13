@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.domain.GameSessionRepository;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -62,14 +63,16 @@ class RoomWebSocketControllerTest extends WebSocketIntegrationTestSupport {
             @Autowired PlatformTransactionManager transactionManager,
             @Autowired JoinCodeGenerator joinCodeGenerator,
             @Autowired StreamPublisher streamPublisher,
-            @Autowired GameSessionRepository gameSessionRepository)
+            @Autowired GameSessionRepository gameSessionRepository,
+            @Autowired RoomOwnership roomOwnership)
             throws Exception {
         joinCode = joinCodeGenerator.generate();
         testRoom = RoomFixture.호스트_꾹이(joinCode);
         host = testRoom.getHost();
 
-        // MemoryRepository에 저장
+        // MemoryRepository에 저장하고, 스트림 이벤트가 처리되도록 소유를 잡는다(ADR-0041)
         roomRepository.save(testRoom);
+        roomOwnership.claim(joinCode.getValue());
 
         // 새로운 독립 트랜잭션으로 DB에 저장 (비동기 이벤트 핸들러가 조회할 수 있도록)
         var txTemplate = new TransactionTemplate(transactionManager);

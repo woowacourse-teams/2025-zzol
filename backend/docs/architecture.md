@@ -109,6 +109,7 @@ L0  순수      :common                                     ← Spring 무관
 | `metric/`    | HTTP·Redis Stream Micrometer 메트릭 수집             |
 | `outbox/`    | Transactional Outbox (이벤트 유실 방지)                |
 | `lock/`      | Redisson 기반 분산 락                                |
+| `ownership/` | 방 소유 임대 (ADR-0041)                             |
 | `health/`    | Spring Actuator 헬스 인디케이터                        |
 | `trace/`     | 관측에 프로파일 태그를 붙이는 ProfileObservationFilter        |
 

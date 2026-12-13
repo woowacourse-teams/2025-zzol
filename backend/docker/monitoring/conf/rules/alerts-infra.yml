@@ -79,10 +79,13 @@ groups:
         for: 5m
         labels:
           severity: warning
+          incident_group: "valkey-memory-{{ $labels.instance }}"
         annotations:
           summary: "Valkey 메모리 사용률 > 75% ({{ $labels.instance }})"
           description: "{{ $labels.instance }} 메모리 사용률이 {{ $value | humanizePercentage }}입니다. maxmemory에 닿으면 쓰기 명령이 실패합니다. 큰 키와 TTL 없는 키를 확인하세요."
 
+      # 위 warning과 같은 인시던트라 incident_group으로 묶어 LLM 분석을 한 번만 쓴다(#1598).
+      # dev와 prod가 한 인시던트로 합쳐지지 않게 instance를 붙인다.
       - alert: RedisMemoryUsageCritical
         expr: |
           redis_memory_used_bytes{job="redis-exporter"}
@@ -91,6 +94,7 @@ groups:
         for: 2m
         labels:
           severity: critical
+          incident_group: "valkey-memory-{{ $labels.instance }}"
         annotations:
           summary: "Valkey 메모리 사용률 > 90% ({{ $labels.instance }})"
           description: "{{ $labels.instance }} 메모리 사용률이 {{ $value | humanizePercentage }}입니다. 곧 쓰기 명령이 OOM 오류로 실패해 방 생성과 게임 진행이 멈춥니다."

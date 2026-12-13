@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.DelayedRoomRemovalService;
 import coffeeshout.room.application.service.RoomCommandService;
@@ -46,6 +47,9 @@ class DelayedRoomRemovalServiceTest {
     @Mock
     StreamPublisher streamPublisher;
 
+    @Mock
+    RoomOwnership roomOwnership;
+
     @SuppressWarnings({"rawtypes"})
     ScheduledFuture scheduledFuture = mock(ScheduledFuture.class);
 
@@ -63,7 +67,8 @@ class DelayedRoomRemovalServiceTest {
                 FINISHED_REMOVAL_DELAY,
                 roomCommandService,
                 wsRecoveryService,
-                streamPublisher);
+                streamPublisher,
+                roomOwnership);
 
         joinCode = new JoinCode("ABCD");
     }
@@ -185,6 +190,41 @@ class DelayedRoomRemovalServiceTest {
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
             verifyNoInteractions(streamPublisher);
+        }
+
+        // 소유는 삭제 이벤트를 처리한 뒤에 반납된다(EventDispatcher). 여기서 먼저 반납하면 그 이벤트를 건너뛴다.
+        @Test
+        @SuppressWarnings("unchecked")
+        void 이벤트를_발행하면_소유를_직접_반납하지_않는다() {
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            verifyNoInteractions(roomOwnership);
+        }
+
+        // 이벤트가 나가지 않으면 반납할 계기가 없어 임대를 계속 연장한다.
+        @Test
+        @SuppressWarnings("unchecked")
+        void 이벤트_발행에_실패하면_소유를_바로_반납한다() {
+            willThrow(new RuntimeException("발행 실패"))
+                    .given(streamPublisher)
+                    .publish(eq(RoomStreamKey.BROADCAST), any(RoomLifecycleEvent.Removed.class));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            then(roomOwnership).should().release(joinCode.getValue());
         }
     }
 }

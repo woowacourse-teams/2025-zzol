@@ -180,6 +180,11 @@ user:
     encryption-key: "test-email-encryption-key-must-be-at-least-32-chars"
     hmac-key: "test-email-hmac-key-must-be-at-least-32-chars"
 
+# 테스트에서는 @Scheduled가 돌지 않아 임대를 연장하지 않는다. 테스트 하나가 끝나기 전에 임대가 만료되지 않게 길게 둔다.
+room-ownership:
+  lease-ttl: 10m
+  renew-interval: 10s
+
 outbox:
   relay:
     delay: 500

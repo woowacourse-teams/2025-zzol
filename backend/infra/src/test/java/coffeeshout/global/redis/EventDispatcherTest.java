@@ -4,14 +4,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.BDDMockito.willAnswer;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import coffeeshout.fixture.BaseEventDummy;
+import coffeeshout.fixture.RoomScopedEventDummy;
 import coffeeshout.global.metric.RedisStreamLatencyMetricService;
+import coffeeshout.global.ownership.RoomOwnership;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
@@ -32,6 +39,9 @@ class EventDispatcherTest {
     @Mock
     RedisStreamLatencyMetricService latencyMetricService;
 
+    @Mock
+    RoomOwnership roomOwnership;
+
     GenericApplicationContext applicationContext;
 
     @AfterEach
@@ -49,7 +59,7 @@ class EventDispatcherTest {
             applicationContext.registerBean("consumer" + i, (Class<Object>) bean.getClass(), () -> bean);
         }
         applicationContext.refresh();
-        return new EventDispatcher(applicationContext, latencyMetricService);
+        return new EventDispatcher(applicationContext, latencyMetricService, roomOwnership);
     }
 
     @Nested
@@ -151,6 +161,114 @@ class EventDispatcherTest {
 
             // then
             assertThat(consumer.received).containsExactly(event);
+        }
+    }
+
+    @Nested
+    class 방에_속한_이벤트를_받을_때 {
+
+        private static final String JOIN_CODE = "ABCD";
+
+        @Test
+        void 소유한_방의_이벤트는_Consumer에_전달한다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+            final RoomEventRecordingConsumer consumer = new RoomEventRecordingConsumer();
+            final EventDispatcher dispatcher = dispatcherWith(consumer);
+            final RoomScopedEventDummy event = RoomScopedEventDummy.방_이벤트(JOIN_CODE);
+
+            // when
+            dispatcher.handle(STREAM_KEY, event);
+
+            // then
+            assertThat(consumer.received).containsExactly(event);
+        }
+
+        @Test
+        void 소유하지_않은_방의_이벤트는_Consumer에_전달하지_않는다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(false);
+            final RoomEventRecordingConsumer consumer = new RoomEventRecordingConsumer();
+            final EventDispatcher dispatcher = dispatcherWith(consumer);
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방_이벤트(JOIN_CODE));
+
+            // then
+            assertThat(consumer.received).isEmpty();
+        }
+
+        // 소유를 먼저 반납하면 방 삭제 이벤트의 Consumer가 GameSession을 정리하지 못한다.
+        @Test
+        void 방을_닫는_이벤트는_Consumer가_끝난_뒤에_소유를_반납한다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+            final AtomicBoolean released = new AtomicBoolean(false);
+            willAnswer(invocation -> {
+                        released.set(true);
+                        return null;
+                    })
+                    .given(roomOwnership)
+                    .release(JOIN_CODE);
+            final List<Boolean> releasedWhenConsumed = new ArrayList<>();
+            final RoomEventRecordingConsumer consumer =
+                    new RoomEventRecordingConsumer(() -> releasedWhenConsumed.add(released.get()));
+            final EventDispatcher dispatcher = dispatcherWith(consumer);
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방을_닫는_이벤트(JOIN_CODE));
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(releasedWhenConsumed).containsExactly(false);
+                softly.assertThat(released).isTrue();
+            });
+        }
+
+        @Test
+        void 방을_닫지_않는_이벤트는_소유를_반납하지_않는다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+            final EventDispatcher dispatcher = dispatcherWith(new RoomEventRecordingConsumer());
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방_이벤트(JOIN_CODE));
+
+            // then
+            verify(roomOwnership, never()).release(any());
+        }
+
+        @Test
+        void 소유하지_않은_방을_닫는_이벤트는_소유를_반납하지_않는다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(false);
+            final EventDispatcher dispatcher = dispatcherWith(new RoomEventRecordingConsumer());
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방을_닫는_이벤트(JOIN_CODE));
+
+            // then
+            verify(roomOwnership, never()).release(any());
+        }
+    }
+
+    static class RoomEventRecordingConsumer implements Consumer<RoomScopedEventDummy> {
+
+        final List<RoomScopedEventDummy> received = new ArrayList<>();
+        private final Runnable onAccept;
+
+        RoomEventRecordingConsumer() {
+            this(() -> {});
+        }
+
+        RoomEventRecordingConsumer(Runnable onAccept) {
+            this.onAccept = onAccept;
+        }
+
+        @Override
+        public void accept(RoomScopedEventDummy event) {
+            onAccept.run();
+            received.add(event);
         }
     }
 

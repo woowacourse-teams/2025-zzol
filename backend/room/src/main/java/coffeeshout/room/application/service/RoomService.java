@@ -2,7 +2,9 @@ package coffeeshout.room.application.service;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
-import coffeeshout.global.outbox.OutboxEventRecorder;
+import coffeeshout.global.exception.GlobalErrorCode;
+import coffeeshout.global.exception.custom.SystemException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.port.RoomEntityRepository;
@@ -45,7 +47,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -64,7 +65,7 @@ public class RoomService {
     private final RoomEntityRepository roomEntityRepository;
     private final RoulettePersistenceService roulettePersistenceService;
     private final RouletteService rouletteService;
-    private final OutboxEventRecorder outboxEventRecorder;
+    private final RoomOwnership roomOwnership;
     private final StreamPublisher streamPublisher;
     private final ApplicationEventPublisher eventPublisher;
     private final UserProfileService userProfileService;
@@ -73,7 +74,6 @@ public class RoomService {
     @Value("${room.event.timeout:PT5S}")
     private Duration eventTimeout;
 
-    @Transactional
     public RoomCreateResult createRoom(String hostName) {
         playerNameValidator.validate(new PlayerName(hostName));
         final Room room = doCreateRoom(hostName, null);
@@ -81,7 +81,6 @@ public class RoomService {
         return new RoomCreateResult(room, token);
     }
 
-    @Transactional
     public RoomCreateResult createRoom(AuthenticatedUser authUser) {
         final String nickname =
                 userProfileService.findById(authUser.userId()).getNickname().value();
@@ -90,22 +89,36 @@ public class RoomService {
         return new RoomCreateResult(room, token);
     }
 
+    // 방의 원본은 이 인스턴스의 메모리다. DB 기록을 먼저 남기고, 그다음에 소유를 잡고 메모리에 방을 만든다.
+    // DB 저장이 실패하면 메모리에 방이 생기지 않는다. 생성 이벤트를 발행하지 못하면 방 삭제 예약과
+    // GameSession 생성이 일어나지 않으므로 메모리의 방과 소유를 되돌린다 (ADR-0041)
     private Room doCreateRoom(String resolvedName, Long userId) {
         final JoinCode joinCode = joinCodeGenerator.generate();
+        saveRoomEntity(joinCode.getValue());
+        claimOwnership(joinCode);
+
         final Room room = roomCommandService.saveIfAbsentRoom(
                 joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
         final BaseEvent event = new RoomLifecycleEvent.Created(resolvedName, joinCode.getValue());
-
-        outboxEventRecorder.record(RoomStreamKey.BROADCAST, event);
+        try {
+            streamPublisher.publish(RoomStreamKey.BROADCAST, event);
+        } catch (RuntimeException e) {
+            roomCommandService.delete(joinCode);
+            roomOwnership.release(joinCode.getValue());
+            throw e;
+        }
         qrCodeService.generateQrCodeAsync(joinCode.getValue());
-        saveRoomEntity(joinCode.getValue());
 
-        log.info(
-                "방 생성 이벤트 처리 완료 (DB 저장): eventId={}, joinCode={}, hostName={}",
-                event.eventId(),
-                joinCode.getValue(),
-                resolvedName);
+        log.info("방 생성 완료: eventId={}, joinCode={}, hostName={}", event.eventId(), joinCode.getValue(), resolvedName);
         return room;
+    }
+
+    // joinCode는 생성기가 Valkey에 선점해 두므로 다른 인스턴스가 같은 방을 소유하고 있을 수 없다
+    private void claimOwnership(JoinCode joinCode) {
+        if (!roomOwnership.claim(joinCode.getValue())) {
+            throw new SystemException(
+                    GlobalErrorCode.INTERNAL_SERVER_ERROR, "다른 인스턴스가 이미 소유한 방입니다: " + joinCode.getValue());
+        }
     }
 
     public CompletableFuture<RoomEnterResult> enterRoomAsync(String joinCode, String guestName) {
@@ -126,6 +139,14 @@ public class RoomService {
     }
 
     private CompletableFuture<Room> doEnterRoomAsync(String joinCode, String resolvedName, Long userId) {
+        // 이 인스턴스가 소유하지 않은 방의 입장 이벤트는 처리되지 않는다(ADR-0041).
+        // 발행해 두고 타임아웃까지 기다리지 않도록, 이 인스턴스에 방이 없으면 바로 실패시킨다
+        try {
+            roomQueryService.getByJoinCode(new JoinCode(joinCode));
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+
         final RoomJoinEvent event = new RoomJoinEvent(joinCode, resolvedName, userId);
         return processEventAsync(
                 event.eventId(),
@@ -230,13 +251,9 @@ public class RoomService {
         }
     }
 
-    public void createRoom(RoomLifecycleEvent.Created event) {
+    // 방은 생성 요청을 받은 인스턴스가 이미 만들었고, 이 이벤트는 그 인스턴스만 받는다 (ADR-0041)
+    public void scheduleRoomRemoval(RoomLifecycleEvent.Created event) {
         log.info("JoinCode[{}] 방 생성 이벤트 처리 - 호스트 이름: {}", event.joinCode(), event.hostName());
-
-        roomCommandService.saveIfAbsentRoom(
-                new JoinCode(event.joinCode()),
-                new PlayerName(event.hostName()),
-                rouletteProperties.defaultAdjustmentWeight());
 
         delayedRoomRemovalService.scheduleRemoveRoom(new JoinCode(event.joinCode()));
     }

@@ -4,6 +4,7 @@ import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
@@ -25,6 +26,7 @@ public class DelayedRoomRemovalService {
     private final RoomCommandService roomCommandService;
     private final WsRecoveryService wsRecoveryService;
     private final StreamPublisher streamPublisher;
+    private final RoomOwnership roomOwnership;
 
     public DelayedRoomRemovalService(
             @Qualifier("delayRemovalScheduler") TaskScheduler taskScheduler,
@@ -32,7 +34,8 @@ public class DelayedRoomRemovalService {
             @Value("${room.finishedRemovalDelay:30s}") Duration finishedRemovalDelay,
             RoomCommandService roomCommandService,
             WsRecoveryService wsRecoveryService,
-            StreamPublisher streamPublisher) {
+            StreamPublisher streamPublisher,
+            RoomOwnership roomOwnership) {
         validateRemovalDuration(removalDelay);
         validateRemovalDuration(finishedRemovalDelay);
         this.taskScheduler = taskScheduler;
@@ -41,6 +44,7 @@ public class DelayedRoomRemovalService {
         this.roomCommandService = roomCommandService;
         this.wsRecoveryService = wsRecoveryService;
         this.streamPublisher = streamPublisher;
+        this.roomOwnership = roomOwnership;
     }
 
     private void validateRemovalDuration(Duration removalDelay) {
@@ -87,10 +91,21 @@ public class DelayedRoomRemovalService {
             wsRecoveryService.cleanup(joinCode.getValue());
             // 삭제 완료 후 Stream 발행 — GameSession 정리도 생성과 동일한 Stream 경로를 타야
             // 세션을 소유한 인스턴스에 일관되게 도달한다 (ADR-0025 결정 6, in-process 리스너 금지)
-            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
+            publishRemoved(joinCode);
             log.info("방 삭제 완료: joinCode={}", joinCode.getValue());
         } catch (Exception e) {
             log.warn("방 삭제 중 오류 발생: joinCode={}", joinCode.getValue(), e);
+        }
+    }
+
+    // 방 소유는 삭제 이벤트를 처리한 뒤에 반납된다. 이벤트를 발행하지 못하면 반납할 계기가 없어
+    // 임대를 계속 연장하게 되므로 여기서 바로 반납한다 (ADR-0041)
+    private void publishRemoved(JoinCode joinCode) {
+        try {
+            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
+        } catch (RuntimeException e) {
+            roomOwnership.release(joinCode.getValue());
+            throw e;
         }
     }
 }

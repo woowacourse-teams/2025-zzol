@@ -2,6 +2,7 @@ package coffeeshout.fixture;
 
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.port.RoomEntityRepository;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomState;
@@ -19,10 +20,13 @@ public class TestDataHelper {
 
     private final RoomRepository roomRepository;
     private final RoomEntityRepository roomEntityRepository;
+    private final RoomOwnership roomOwnership;
 
-    public TestDataHelper(RoomRepository roomRepository, RoomEntityRepository roomEntityRepository) {
+    public TestDataHelper(
+            RoomRepository roomRepository, RoomEntityRepository roomEntityRepository, RoomOwnership roomOwnership) {
         this.roomRepository = roomRepository;
         this.roomEntityRepository = roomEntityRepository;
+        this.roomOwnership = roomOwnership;
     }
 
     /**
@@ -40,19 +44,25 @@ public class TestDataHelper {
         final Room room = new Room(joinCode, new PlayerName(host.getName()), host.getUserId(), DEFAULT_ROULETTE_WEIGHT);
         gamers.stream().skip(1).forEach(gamer -> room.joinGuest(new PlayerName(gamer.getName()), gamer.getUserId()));
         room.getPlayers().forEach(player -> player.updateReadyState(true));
-        roomRepository.save(room);
         roomEntityRepository.save(new RoomEntity(joinCode.getValue()));
-        return room;
+        return saveOwnedRoom(room);
     }
 
     public Room 방_생성(JoinCode joinCode, PlayerName hostName) {
         Room room = new Room(joinCode, hostName, DEFAULT_ROULETTE_WEIGHT);
-        return roomRepository.save(room);
+        return saveOwnedRoom(room);
     }
 
     public Room 진행중인_방_생성(JoinCode joinCode, PlayerName hostName) {
         Room room = new Room(joinCode, hostName, DEFAULT_ROULETTE_WEIGHT);
         ReflectionTestUtils.setField(room, "roomState", RoomState.PLAYING);
+        return saveOwnedRoom(room);
+    }
+
+    // 프로덕션에서는 방을 만든 인스턴스가 소유를 잡는다(RoomService). 소유하지 않은 방의 스트림 이벤트는
+    // 건너뛰므로(ADR-0041), 저장소에 방을 직접 넣는 픽스처도 소유를 함께 잡아야 이벤트가 처리된다.
+    private Room saveOwnedRoom(Room room) {
+        roomOwnership.claim(room.getJoinCode().getValue());
         return roomRepository.save(room);
     }
 

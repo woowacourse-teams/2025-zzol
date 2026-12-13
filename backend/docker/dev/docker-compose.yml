@@ -129,7 +129,13 @@ services:
       TZ: Asia/Seoul
     volumes:
       - dev-redis-data:/data
-    command: valkey-server --appendonly yes
+    # maxmemory는 컨테이너 한도 512MB의 75%다. prod와 같은 비율이고, 이 값이 있어야 메모리 사용률 알림을 계산할 수 있다.
+    # noeviction의 이유는 prod compose의 설명과 같다(#1939).
+    command: >
+      valkey-server
+      --appendonly yes
+      --maxmemory 384mb
+      --maxmemory-policy noeviction
     networks:
       - dev-network
     # 자원 제한 (Dev Redis)

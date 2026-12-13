@@ -83,6 +83,9 @@ public class RoomCommandService {
 
         if (room.isEmpty()) {
             delete(joinCode);
+            // 방이 비어 지워졌으면 GameSession 정리와 방 소유 반납도 지금 일어나야 한다.
+            // 둘 다 방 삭제 이벤트를 처리하면서 일어난다 (ADR-0041)
+            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
             return true;
         }
 

@@ -225,6 +225,35 @@ class EventDispatcherTest {
             });
         }
 
+        // 반납이 Consumer의 성공에 묶이면, 정리에 실패한 방의 임대를 계속 연장하게 된다.
+        @Test
+        void 방을_닫는_이벤트의_Consumer가_실패해도_소유를_반납한다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+            final EventDispatcher dispatcher = dispatcherWith(new RoomEventRecordingConsumer(() -> {
+                throw new IllegalStateException("정리 실패");
+            }));
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방을_닫는_이벤트(JOIN_CODE));
+
+            // then
+            verify(roomOwnership).release(JOIN_CODE);
+        }
+
+        @Test
+        void 방을_닫는_이벤트는_Consumer가_없어도_소유를_반납한다() {
+            // given
+            given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+            final EventDispatcher dispatcher = dispatcherWith();
+
+            // when
+            dispatcher.handle(STREAM_KEY, RoomScopedEventDummy.방을_닫는_이벤트(JOIN_CODE));
+
+            // then
+            verify(roomOwnership).release(JOIN_CODE);
+        }
+
         @Test
         void 방을_닫지_않는_이벤트는_소유를_반납하지_않는다() {
             // given

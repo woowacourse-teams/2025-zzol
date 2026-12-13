@@ -78,7 +78,7 @@ CoffeeShoutException (abstract)
 ## 도메인 이벤트 작성
 
 - 이벤트는 record로 정의하고 `BaseEvent`를 구현한다
-- 방에 속한 이벤트는 `BaseEvent` 대신 `RoomScopedEvent`를 구현한다. 그 방을 소유한 인스턴스만 처리한다. `BaseEvent`로 두면 모든 인스턴스가 처리한다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
+- 방의 상태를 읽거나 바꾸는 이벤트는 `BaseEvent` 대신 `RoomScopedEvent`를 구현한다. 그 방을 소유한 인스턴스만 처리한다. `BaseEvent`로 두면 모든 인스턴스가 처리한다. `joinCode`를 가진 이벤트가 `RoomScopedEvent`가 아니면 ArchUnit이 막는다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
 - UUID인 `eventId`와 `Instant.now()` 값인 `timestamp`는 보조 생성자 또는 `of()` 같은 정적 팩토리가 채운다. 호출자는 도메인 필드만 넘긴다
 - 분산 추적은 인프라 경계(`StreamPublisher`/`RedisStreamListenerStarter`)가 W3C `traceparent` 캐리어로 자동 전파한다. 이벤트에 트레이싱 코드를 넣지 않는다 ([ADR-0021](adr/0021-trace-propagation-traceparent.md))
 

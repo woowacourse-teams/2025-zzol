@@ -97,10 +97,11 @@ public class RoomService {
         saveRoomEntity(joinCode.getValue());
         claimOwnership(joinCode);
 
-        final Room room = roomCommandService.saveIfAbsentRoom(
-                joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
         final BaseEvent event = new RoomLifecycleEvent.Created(resolvedName, joinCode.getValue());
+        final Room room;
         try {
+            room = roomCommandService.saveIfAbsentRoom(
+                    joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
             streamPublisher.publish(RoomStreamKey.BROADCAST, event);
         } catch (RuntimeException e) {
             roomCommandService.delete(joinCode);

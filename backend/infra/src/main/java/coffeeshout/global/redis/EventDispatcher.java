@@ -38,7 +38,6 @@ public class EventDispatcher {
         final List<Consumer<BaseEvent>> consumers = findConsumers(event.getClass());
         if (consumers.isEmpty()) {
             log.warn("등록된 Consumer 없음, 이벤트를 건너뜁니다: eventType={}", EventTypeName.of(event));
-            return;
         }
         for (Consumer<BaseEvent> consumer : consumers) {
             try {

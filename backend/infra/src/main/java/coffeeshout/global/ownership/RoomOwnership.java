@@ -47,7 +47,9 @@ public class RoomOwnership {
             return 0
             """, Long.class);
 
-    private final String instanceId = UUID.randomUUID().toString();
+    // 프로세스마다 새로 만든다. 방은 프로세스의 메모리에 있으므로, 같은 컨테이너가 다시 떠도 다른 소유자다.
+    // 호스트 이름은 Valkey에서 값을 봤을 때 어느 컨테이너인지 알아보려고 붙인다
+    private final String instanceId = System.getenv().getOrDefault("HOSTNAME", "unknown") + ":" + UUID.randomUUID();
     private final Set<String> ownedJoinCodes = ConcurrentHashMap.newKeySet();
     private final StringRedisTemplate stringRedisTemplate;
     private final RoomOwnershipProperties properties;
@@ -79,7 +81,9 @@ public class RoomOwnership {
         return ownedJoinCodes.contains(joinCode);
     }
 
-    public void release(String joinCode) {
+    // 연장과 겹치지 않게 한다. 연장 스크립트는 임대가 없으면 다시 잡으므로,
+    // 연장할 방을 고른 뒤 스크립트를 실행하기 전에 반납이 끼어들면 방금 지운 임대가 되살아난다
+    public synchronized void release(String joinCode) {
         if (!ownedJoinCodes.remove(joinCode)) {
             return;
         }
@@ -96,7 +100,10 @@ public class RoomOwnership {
 
     // 방 하나의 연장 실패가 다른 방의 연장을 막지 않게 방마다 격리한다. Valkey에 닿지 못하면 소유를 그대로 둔다.
     // 방으로 들어오는 이벤트가 전부 Valkey를 거치므로, 그동안은 어차피 그 방을 처리하지 못한다.
-    private void renewLease(String joinCode, String leaseTtlMillis) {
+    private synchronized void renewLease(String joinCode, String leaseTtlMillis) {
+        if (!ownedJoinCodes.contains(joinCode)) {
+            return;
+        }
         try {
             final Long renewed =
                     stringRedisTemplate.execute(RENEW_SCRIPT, List.of(key(joinCode)), instanceId, leaseTtlMillis);

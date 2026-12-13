@@ -37,9 +37,21 @@ public class ColorUsage {
     }
 
     public void release(int colorIndex) {
+        validateColorIndex(colorIndex);
+        colors.put(colorIndex, false);
+    }
+
+    /**
+     * 이미 정해진 색을 사용 중으로 표시한다. 스냅샷에서 복원한 플레이어의 색에 쓴다.
+     */
+    public void occupy(int colorIndex) {
+        validateColorIndex(colorIndex);
+        colors.put(colorIndex, true);
+    }
+
+    private void validateColorIndex(int colorIndex) {
         if (colorIndex < 0 || colorIndex >= COLOR_MAX_COUNT) {
             throw new BusinessException(ColorErrorCode.INVALID_COLOR_INDEX, "유효하지 않은 색깔 index입니다.");
         }
-        colors.put(colorIndex, false);
     }
 }

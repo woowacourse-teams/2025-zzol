@@ -30,6 +30,13 @@ public final class QrCode {
         return new QrCode(null, QrCodeStatus.ERROR);
     }
 
+    /**
+     * 스냅샷에 담긴 값 그대로 QR 코드를 다시 만든다(ADR-0042).
+     */
+    public static QrCode restore(String url, QrCodeStatus status) {
+        return new QrCode(url, status);
+    }
+
     public boolean isPending() {
         return status == QrCodeStatus.PENDING;
     }

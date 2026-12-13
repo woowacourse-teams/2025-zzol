@@ -8,6 +8,8 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
+import coffeeshout.minigame.domain.GameSessionSnapshotStore;
+import coffeeshout.minigame.domain.GameSessionStatus;
 import coffeeshout.minigame.domain.MiniGameResult;
 import coffeeshout.minigame.domain.MiniGameScore;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -16,20 +18,27 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 public class GameSessionService {
 
     private final GameSessionRepository gameSessionRepository;
+    private final GameSessionSnapshotStore gameSessionSnapshotStore;
     private final Map<MiniGameType, MiniGameFactory> miniGameFactoryMap;
 
     /**
      * 팩토리 맵은 {@code :game}이 자기 팩토리 빈 전부를 보므로 composition root 없이 여기서 조립한다
      * (ADR-0025 Step 5 — 기존 {@code :app}의 {@code MiniGameFactoryConfig} 대체).
      */
-    public GameSessionService(GameSessionRepository gameSessionRepository, List<MiniGameFactory> miniGameFactories) {
+    public GameSessionService(
+            GameSessionRepository gameSessionRepository,
+            GameSessionSnapshotStore gameSessionSnapshotStore,
+            List<MiniGameFactory> miniGameFactories) {
         this.gameSessionRepository = gameSessionRepository;
+        this.gameSessionSnapshotStore = gameSessionSnapshotStore;
         this.miniGameFactoryMap = new EnumMap<>(MiniGameType.class);
         miniGameFactories.forEach(factory -> miniGameFactoryMap.put(factory.type(), factory));
     }
@@ -41,7 +50,7 @@ public class GameSessionService {
         if (gameSessionRepository.existsByJoinCode(joinCode)) {
             return;
         }
-        gameSessionRepository.save(new GameSession(joinCode, host));
+        save(new GameSession(joinCode, host));
     }
 
     /**
@@ -85,7 +94,7 @@ public class GameSessionService {
                 .toList();
 
         session.replaceGames(Gamer.guest(event.hostName()), games);
-        gameSessionRepository.save(session);
+        save(session);
     }
 
     /**
@@ -94,7 +103,7 @@ public class GameSessionService {
     public Playable startGame(JoinCode joinCode, Gamer requester, List<Gamer> gamers) {
         final GameSession session = getSession(joinCode);
         final Playable started = session.startNextGame(requester, gamers);
-        gameSessionRepository.save(session);
+        save(session);
         return started;
     }
 
@@ -104,7 +113,7 @@ public class GameSessionService {
     public int finishGame(JoinCode joinCode) {
         final GameSession session = getSession(joinCode);
         session.finishCurrentGame();
-        gameSessionRepository.save(session);
+        save(session);
         return session.roundCount();
     }
 
@@ -116,7 +125,7 @@ public class GameSessionService {
     public void updateHost(JoinCode joinCode, Gamer newHost) {
         findSession(joinCode).ifPresent(session -> {
             session.updateHost(newHost);
-            gameSessionRepository.save(session);
+            save(session);
         });
     }
 
@@ -125,6 +134,44 @@ public class GameSessionService {
      */
     public void deleteSession(JoinCode joinCode) {
         gameSessionRepository.deleteByJoinCode(joinCode);
+        deleteSnapshot(joinCode);
+    }
+
+    /**
+     * 스냅샷에 담긴 세션을 이 인스턴스의 메모리에 다시 만든다(ADR-0042).
+     *
+     * @return 스냅샷이 없으면 빈 값
+     */
+    public Optional<GameSession> restoreFromSnapshot(JoinCode joinCode) {
+        return gameSessionSnapshotStore
+                .find(joinCode)
+                .map(snapshot -> gameSessionRepository.save(GameSession.restore(
+                        snapshot, type -> miniGameFactoryMap.get(type).create(joinCode.getValue()))));
+    }
+
+    // 게임 중에는 스냅샷을 갱신하지 않는다. 진행 중인 게임은 완료 목록의 마지막에 들어 있지만 아직 결과가 없고,
+    // 내부 상태와 타이머는 스냅샷에 담지 않는다. 게임 중에 복원한 세션은 그 게임을 시작하기 전 상태여야 한다 (ADR-0042)
+    //
+    // 스냅샷 저장 실패가 세션 처리를 막지 않게 한다. 세션의 원본은 메모리이고 스냅샷은 복원용 사본이다
+    private GameSession save(GameSession session) {
+        final GameSession saved = gameSessionRepository.save(session);
+        if (session.getStatus() == GameSessionStatus.PLAYING) {
+            return saved;
+        }
+        try {
+            gameSessionSnapshotStore.save(session.toSnapshot());
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 게임 세션 스냅샷 저장 실패", session.getJoinCode(), e);
+        }
+        return saved;
+    }
+
+    private void deleteSnapshot(JoinCode joinCode) {
+        try {
+            gameSessionSnapshotStore.delete(joinCode);
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 게임 세션 스냅샷 삭제 실패", joinCode, e);
+        }
     }
 
     /**

@@ -3,6 +3,7 @@ package coffeeshout.room.domain.service;
 import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.tuple;
 
 import coffeeshout.RoomModuleServiceTest;
 import coffeeshout.fixture.TestDataHelper;
@@ -13,13 +14,19 @@ import coffeeshout.room.application.service.RoomQueryService;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomErrorCode;
 import coffeeshout.room.domain.RoomState;
+import coffeeshout.room.domain.RoomStateSnapshot;
+import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
 import coffeeshout.room.domain.player.PlayerName;
+import coffeeshout.room.domain.repository.RoomRepository;
+import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
 import java.util.Map;
+import java.util.Optional;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 class RoomCommandServiceTest extends RoomModuleServiceTest {
 
@@ -259,6 +266,139 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
                 softly.assertThat(room.getRoomState()).isEqualTo(RoomState.SCORE_BOARD);
                 softly.assertThat(room.findPlayer(hostName).getProbability().value())
                         .isLessThan(room.findPlayer(guestName).getProbability().value());
+            });
+        }
+    }
+
+    @Nested
+    class 스냅샷 {
+
+        @Autowired
+        RoomStateSnapshotStore roomStateSnapshotStore;
+
+        @Autowired
+        RoomRepository roomRepository;
+
+        @Autowired
+        StringRedisTemplate stringRedisTemplate;
+
+        private final PlayerName 호스트 = new PlayerName("호스트");
+        private final PlayerName 게스트 = new PlayerName("게스트");
+
+        @BeforeEach
+        void setUp() {
+            roomCommandService.saveIfAbsentRoom(joinCode, 호스트, 0.7);
+        }
+
+        @Test
+        void 방을_만들면_스냅샷을_저장한다() {
+            // when
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.hostName()).isEqualTo("호스트");
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.READY);
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::name)
+                        .containsExactly("호스트");
+            });
+        }
+
+        @Test
+        void 방이_바뀌면_스냅샷도_바뀐다() {
+            // when
+            roomCommandService.joinGuest(joinCode, 게스트, 7L);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode).orElseThrow().players())
+                    .extracting(PlayerState::name, PlayerState::userId)
+                    .containsExactly(tuple("호스트", null), tuple("게스트", 7L));
+        }
+
+        // 진행 중인 게임의 내부 상태는 스냅샷에 없다. 게임 중에 복원한 방은 그 게임을 시작하기 전이어야 한다.
+        @Test
+        void 게임_중이_되면_스냅샷은_시작_전_상태로_남는다() {
+            // when
+            roomCommandService.markPlaying(joinCode);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode).orElseThrow().roomState())
+                    .isEqualTo(RoomState.READY);
+        }
+
+        @Test
+        void 게임_결과를_적용하면_조정된_확률을_스냅샷에_담는다() {
+            // given
+            roomCommandService.joinGuest(joinCode, 게스트, null);
+            roomCommandService.markPlaying(joinCode);
+
+            // when
+            roomCommandService.applyGameResult(joinCode, Map.of(호스트, 1, 게스트, 2), 1);
+
+            // then
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+            final Room room = roomQueryService.getByJoinCode(joinCode);
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.SCORE_BOARD);
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::probability)
+                        .containsExactly(
+                                room.findPlayer(호스트).getProbability().value(),
+                                room.findPlayer(게스트).getProbability().value())
+                        .doesNotHaveDuplicates();
+            });
+        }
+
+        // 삭제를 놓친 스냅샷이 Valkey에 영원히 남지 않게 한다.
+        @Test
+        void 스냅샷에는_만료_시간이_걸린다() {
+            // when & then
+            assertThat(stringRedisTemplate.getExpire("room:snapshot:" + joinCode.getValue()))
+                    .isPositive();
+        }
+
+        @Test
+        void 방을_삭제하면_스냅샷도_삭제한다() {
+            // when
+            roomCommandService.delete(joinCode);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode)).isEmpty();
+        }
+
+        @Test
+        void 스냅샷으로_방을_메모리에_다시_만든다() {
+            // given: 방이 메모리에서 사라졌다
+            roomCommandService.joinGuest(joinCode, 게스트, 7L);
+            final Room original = roomQueryService.getByJoinCode(joinCode);
+            roomRepository.deleteByJoinCode(joinCode);
+
+            // when
+            final Optional<Room> restored = roomCommandService.restoreFromSnapshot(joinCode);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(restored).isPresent();
+                softly.assertThat(roomQueryService.getByJoinCode(joinCode).toSnapshot())
+                        .isEqualTo(original.toSnapshot());
+            });
+        }
+
+        @Test
+        void 스냅샷이_없으면_복원하지_않는다() {
+            // given
+            roomCommandService.delete(joinCode);
+
+            // when
+            final Optional<Room> restored = roomCommandService.restoreFromSnapshot(joinCode);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(restored).isEmpty();
+                softly.assertThat(roomQueryService.existsByJoinCode(joinCode)).isFalse();
             });
         }
     }

@@ -52,6 +52,35 @@ public class Room {
         return new Room(joinCode, hostName, userId, adjustmentWeight);
     }
 
+    private Room(RoomStateSnapshot snapshot) {
+        this.joinCode = new JoinCode(snapshot.joinCode());
+        this.players = Players.restore(
+                snapshot.joinCode(),
+                snapshot.players().stream().map(Player::restore).toList());
+        this.host = players.getPlayer(new PlayerName(snapshot.hostName()));
+        this.roomState = snapshot.roomState();
+        this.adjustmentWeight = snapshot.adjustmentWeight();
+        this.qrCode = QrCode.restore(snapshot.qrCodeUrl(), snapshot.qrCodeStatus());
+    }
+
+    /**
+     * 스냅샷에 담긴 상태 그대로 방을 다시 만든다. 입장 검증과 확률 초기화를 거치지 않는다(ADR-0042).
+     */
+    public static Room restore(RoomStateSnapshot snapshot) {
+        return new Room(snapshot);
+    }
+
+    public RoomStateSnapshot toSnapshot() {
+        return new RoomStateSnapshot(
+                joinCode.getValue(),
+                host.getName().value(),
+                roomState,
+                adjustmentWeight,
+                qrCode.getUrl(),
+                qrCode.getStatus(),
+                players.getPlayers().stream().map(Player::toState).toList());
+    }
+
     public void joinGuest(PlayerName guestName) {
         joinGuest(guestName, null);
     }

@@ -2,12 +2,16 @@ package coffeeshout.minigame.domain;
 
 import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.tuple;
 
 import coffeeshout.fixture.StubPlayable;
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.Playable;
+import coffeeshout.global.exception.GlobalErrorCode;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -368,6 +372,105 @@ class GameSessionTest {
                 softly.assertThat(session.getStatus()).isEqualTo(GameSessionStatus.PLAYING);
                 softly.assertThat(session.getHost()).isEqualTo(newHost);
             });
+        }
+    }
+
+    @Nested
+    class 스냅샷으로_복원할_때 {
+
+        private final Gamer 꾹이 = Gamer.of("꾹이", 1L, 3);
+        private final Gamer 루키 = Gamer.of("루키", null, 5);
+
+        private GameSession 게임_하나를_끝낸_세션() {
+            final Map<Gamer, MiniGameScore> scores = new LinkedHashMap<>();
+            scores.put(꾹이, new CompletedGameScore(20));
+            scores.put(루키, new CompletedGameScore(-10));
+            session.replaceGames(
+                    HOST, List.of(new StubPlayable(MiniGameType.CARD_GAME, scores), game(MiniGameType.RACING_GAME)));
+            session.startNextGame(HOST, List.of(꾹이, 루키));
+            session.finishCurrentGame();
+            return session;
+        }
+
+        private GameSession 복원한다(GameSession original) {
+            return GameSession.restore(original.toSnapshot(), StubPlayable::new);
+        }
+
+        @Test
+        void 호스트와_상태와_게임_대기열이_원래와_같다() {
+            // given
+            final GameSession original = 게임_하나를_끝낸_세션();
+
+            // when
+            final GameSession restored = 복원한다(original);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(restored.getJoinCode()).isEqualTo(JOIN_CODE);
+                softly.assertThat(restored.getHost()).isEqualTo(HOST);
+                softly.assertThat(restored.getStatus()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(restored.getSelectedTypes()).containsExactly(MiniGameType.RACING_GAME);
+                softly.assertThat(restored.getCompletedTypes()).containsExactly(MiniGameType.CARD_GAME);
+                softly.assertThat(restored.roundCount()).isEqualTo(2);
+            });
+        }
+
+        @Test
+        void 끝난_게임의_점수와_순위가_원래와_같다() {
+            // given
+            final GameSession original = 게임_하나를_끝낸_세션();
+
+            // when
+            final Playable restoredGame = 복원한다(original).findCompletedGame(MiniGameType.CARD_GAME);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(restoredGame.getScores().get(꾹이).getValue()).isEqualTo(20);
+                softly.assertThat(restoredGame.getScores().get(루키).getValue()).isEqualTo(-10);
+                softly.assertThat(restoredGame.getResult().getPlayerRank(꾹이)).isEqualTo(1);
+                softly.assertThat(restoredGame.getResult().getPlayerRank(루키)).isEqualTo(2);
+            });
+        }
+
+        // 색상은 Gamer의 동등성에 들어가지 않아, 점수 맵의 키를 직접 꺼내 봐야 확인된다.
+        @Test
+        void 끝난_게임_참가자의_색상이_원래와_같다() {
+            // given
+            final GameSession original = 게임_하나를_끝낸_세션();
+
+            // when
+            final Playable restoredGame = 복원한다(original).findCompletedGame(MiniGameType.CARD_GAME);
+
+            // then
+            assertThat(restoredGame.getScores().keySet())
+                    .extracting(Gamer::getName, Gamer::getUserId, Gamer::getColorIndex)
+                    .containsExactly(tuple("꾹이", 1L, 3), tuple("루키", null, 5));
+        }
+
+        @Test
+        void 복원한_세션은_대기_중인_다음_게임을_시작할_수_있다() {
+            // given
+            final GameSession restored = 복원한다(게임_하나를_끝낸_세션());
+
+            // when
+            final Playable started = restored.startNextGame(HOST, List.of(꾹이, 루키));
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(started.getMiniGameType()).isEqualTo(MiniGameType.RACING_GAME);
+                softly.assertThat(((StubPlayable) started).getSetUpGamers()).containsExactly(꾹이, 루키);
+                softly.assertThat(restored.getStatus()).isEqualTo(GameSessionStatus.PLAYING);
+            });
+        }
+
+        @Test
+        void 복원한_끝난_게임은_다시_시작할_수_없다() {
+            // given
+            final Playable restoredGame = 복원한다(게임_하나를_끝낸_세션()).findCompletedGame(MiniGameType.CARD_GAME);
+
+            // when & then
+            assertCoffeeShoutException(
+                    () -> restoredGame.setUp(List.of(꾹이, 루키)), GlobalErrorCode.INTERNAL_SERVER_ERROR);
         }
     }
 }

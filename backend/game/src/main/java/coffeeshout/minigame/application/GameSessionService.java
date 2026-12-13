@@ -9,7 +9,6 @@ import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
 import coffeeshout.minigame.domain.GameSessionSnapshotStore;
-import coffeeshout.minigame.domain.GameSessionStatus;
 import coffeeshout.minigame.domain.MiniGameResult;
 import coffeeshout.minigame.domain.MiniGameScore;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -137,29 +136,15 @@ public class GameSessionService {
         deleteSnapshot(joinCode);
     }
 
-    /**
-     * 스냅샷에 담긴 세션을 이 인스턴스의 메모리에 다시 만든다(ADR-0042).
-     *
-     * @return 스냅샷이 없으면 빈 값
-     */
-    public Optional<GameSession> restoreFromSnapshot(JoinCode joinCode) {
-        return gameSessionSnapshotStore
-                .find(joinCode)
-                .map(snapshot -> gameSessionRepository.save(GameSession.restore(
-                        snapshot, type -> miniGameFactoryMap.get(type).create(joinCode.getValue()))));
-    }
-
-    // 게임 중에는 스냅샷을 갱신하지 않는다. 진행 중인 게임은 완료 목록의 마지막에 들어 있지만 아직 결과가 없고,
-    // 내부 상태와 타이머는 스냅샷에 담지 않는다. 게임 중에 복원한 세션은 그 게임을 시작하기 전 상태여야 한다 (ADR-0042)
-    //
-    // 스냅샷 저장 실패가 세션 처리를 막지 않게 한다. 세션의 원본은 메모리이고 스냅샷은 복원용 사본이다
+    // 스냅샷 저장 실패가 세션 처리를 막지 않게 한다. 세션의 원본은 메모리이고 스냅샷은 복원용 사본이다 (ADR-0042)
     private GameSession save(GameSession session) {
         final GameSession saved = gameSessionRepository.save(session);
-        if (session.getStatus() == GameSessionStatus.PLAYING) {
-            return saved;
-        }
         try {
-            gameSessionSnapshotStore.save(session.toSnapshot());
+            // 한 세션을 여러 스레드가 바꾼다(호스트 승계는 room 스트림, 시작은 minigame 스트림, 종료는 게임 스케줄러).
+            // 스냅샷을 뜨는 순서와 쓰는 순서가 어긋나면 낡은 스냅샷이 최신 것을 덮으므로 세션마다 직렬화한다
+            synchronized (session) {
+                gameSessionSnapshotStore.save(session.toSnapshot());
+            }
         } catch (RuntimeException e) {
             log.error("JoinCode[{}] 게임 세션 스냅샷 저장 실패", session.getJoinCode(), e);
         }

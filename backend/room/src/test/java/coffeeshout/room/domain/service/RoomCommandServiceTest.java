@@ -17,15 +17,15 @@ import coffeeshout.room.domain.RoomState;
 import coffeeshout.room.domain.RoomStateSnapshot;
 import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
 import coffeeshout.room.domain.player.PlayerName;
-import coffeeshout.room.domain.repository.RoomRepository;
 import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
+import java.time.Duration;
 import java.util.Map;
-import java.util.Optional;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 class RoomCommandServiceTest extends RoomModuleServiceTest {
@@ -277,10 +277,10 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
         RoomStateSnapshotStore roomStateSnapshotStore;
 
         @Autowired
-        RoomRepository roomRepository;
-
-        @Autowired
         StringRedisTemplate stringRedisTemplate;
+
+        @Value("${room.removalDelay}")
+        Duration removalDelay;
 
         private final PlayerName 호스트 = new PlayerName("호스트");
         private final PlayerName 게스트 = new PlayerName("게스트");
@@ -354,10 +354,10 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
 
         // 삭제를 놓친 스냅샷이 Valkey에 영원히 남지 않게 한다.
         @Test
-        void 스냅샷에는_만료_시간이_걸린다() {
+        void 스냅샷은_방의_최대_수명_뒤에_만료된다() {
             // when & then
             assertThat(stringRedisTemplate.getExpire("room:snapshot:" + joinCode.getValue()))
-                    .isPositive();
+                    .isBetween(removalDelay.toSeconds() - 10, removalDelay.toSeconds());
         }
 
         @Test
@@ -370,35 +370,38 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
         }
 
         @Test
-        void 스냅샷으로_방을_메모리에_다시_만든다() {
-            // given: 방이 메모리에서 사라졌다
+        void 저장된_스냅샷으로_복원한_방은_원래와_같다() {
+            // given
             roomCommandService.joinGuest(joinCode, 게스트, 7L);
             final Room original = roomQueryService.getByJoinCode(joinCode);
-            roomRepository.deleteByJoinCode(joinCode);
 
             // when
-            final Optional<Room> restored = roomCommandService.restoreFromSnapshot(joinCode);
+            final Room restored =
+                    Room.restore(roomStateSnapshotStore.find(joinCode).orElseThrow());
 
             // then
-            SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(restored).isPresent();
-                softly.assertThat(roomQueryService.getByJoinCode(joinCode).toSnapshot())
-                        .isEqualTo(original.toSnapshot());
-            });
+            assertThat(restored.toSnapshot()).isEqualTo(original.toSnapshot());
         }
 
+        // 게임 중에도 플레이어는 나가고 호스트는 승계된다. 이 변경이 빠지면 복원한 방에 나간 사람이 남는다.
         @Test
-        void 스냅샷이_없으면_복원하지_않는다() {
+        void 게임_중에_플레이어가_나가면_스냅샷의_명단에서도_빠진다() {
             // given
-            roomCommandService.delete(joinCode);
+            roomCommandService.joinGuest(joinCode, 게스트, null);
+            roomCommandService.markPlaying(joinCode);
 
             // when
-            final Optional<Room> restored = roomCommandService.restoreFromSnapshot(joinCode);
+            roomCommandService.removePlayer(joinCode, 호스트);
 
             // then
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(restored).isEmpty();
-                softly.assertThat(roomQueryService.existsByJoinCode(joinCode)).isFalse();
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::name)
+                        .containsExactly("게스트");
+                softly.assertThat(snapshot.hostName()).isEqualTo("게스트");
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.READY);
             });
         }
     }

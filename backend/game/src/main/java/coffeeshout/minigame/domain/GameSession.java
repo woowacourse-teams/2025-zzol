@@ -4,10 +4,12 @@ import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerState;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
+import java.util.function.Function;
 import lombok.Getter;
 
 /**
@@ -37,6 +39,44 @@ public class GameSession {
         this.pendingGames = new LinkedList<>();
         this.completedGames = new ArrayList<>();
         this.status = GameSessionStatus.READY;
+    }
+
+    private GameSession(
+            JoinCode joinCode,
+            Gamer host,
+            List<Playable> pendingGames,
+            List<Playable> completedGames,
+            GameSessionStatus status) {
+        this.joinCode = joinCode;
+        this.host = host;
+        this.pendingGames = new LinkedList<>(pendingGames);
+        this.completedGames = new ArrayList<>(completedGames);
+        this.status = status;
+    }
+
+    /**
+     * 스냅샷에 담긴 상태 그대로 세션을 다시 만든다(ADR-0042). 대기 중인 게임은 종류만 저장돼 있어
+     * {@code pendingGameFactory}로 새로 만든다. 끝난 게임은 점수와 순위만 가진 {@link CompletedGame}이 된다.
+     */
+    public static GameSession restore(
+            GameSessionSnapshot snapshot, Function<MiniGameType, Playable> pendingGameFactory) {
+        return new GameSession(
+                new JoinCode(snapshot.joinCode()),
+                snapshot.host().toGamer(),
+                snapshot.pendingGames().stream().map(pendingGameFactory).toList(),
+                snapshot.completedGames().stream()
+                        .<Playable>map(CompletedGame::restore)
+                        .toList(),
+                snapshot.status());
+    }
+
+    public GameSessionSnapshot toSnapshot() {
+        return new GameSessionSnapshot(
+                joinCode.getValue(),
+                GamerState.from(host),
+                status,
+                getSelectedTypes(),
+                completedGames.stream().map(CompletedGame::toState).toList());
     }
 
     /**

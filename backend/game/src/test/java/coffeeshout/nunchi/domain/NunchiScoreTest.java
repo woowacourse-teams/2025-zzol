@@ -133,4 +133,27 @@ class NunchiScoreTest {
             });
         }
     }
+
+    // 스냅샷에서 복원한 점수는 값만 남는다(ADR-0042). 결과 응답은 값으로 계층을 구한다.
+    @Nested
+    class 점수_값으로_계층을_가릴_때 {
+
+        @Test
+        void 점수의_값만으로_원래_계층을_구한다() {
+            // given
+            final long epochMillis = 1_800_000_000_000L;
+
+            // when & then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(
+                                NunchiScore.tierOf(NunchiScore.solo(epochMillis).getValue()))
+                        .isEqualTo(NunchiTier.SOLO);
+                softly.assertThat(NunchiScore.tierOf(
+                                NunchiScore.collision(epochMillis).getValue()))
+                        .isEqualTo(NunchiTier.COLLISION);
+                softly.assertThat(NunchiScore.tierOf(NunchiScore.miss().getValue()))
+                        .isEqualTo(NunchiTier.MISS);
+            });
+        }
+    }
 }

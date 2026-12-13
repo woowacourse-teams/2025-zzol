@@ -4,6 +4,7 @@ import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 
 import coffeeshout.fixture.RouletteFixture;
 import coffeeshout.gamecommon.Gamer;
@@ -457,6 +458,107 @@ class RoomTest {
                 softly.assertThat(room.findPlayer(게스트_엠제이).getProbability())
                         .isEqualTo(new Probability((int) (2500 + 500 * 0.7)));
             });
+        }
+    }
+
+    @Nested
+    class 스냅샷으로_복원할_때 {
+
+        private Room 게임_한_판을_끝낸_방() {
+            room.joinGuest(게스트_루키, 7L);
+            room.joinGuest(게스트_꾹이);
+            room.findPlayer(게스트_루키).updateReadyState(true);
+            room.assignQrCode(QrCode.success("https://example.com/qr.png"));
+            room.applyGameResult(Map.of(호스트_한스, 1, 게스트_루키, 2, 게스트_꾹이, 3), 2);
+            return room;
+        }
+
+        @Test
+        void 플레이어의_이름_회원_역할_준비_색상_확률과_순서가_원래와_같다() {
+            // given
+            final Room original = 게임_한_판을_끝낸_방();
+
+            // when
+            final Room restored = Room.restore(original.toSnapshot());
+
+            // then
+            assertThat(restored.getPlayers())
+                    .extracting(
+                            player -> player.getName().value(),
+                            Player::getUserId,
+                            Player::getPlayerType,
+                            Player::getIsReady,
+                            Player::getColorIndex,
+                            Player::getProbability)
+                    .containsExactlyElementsOf(original.getPlayers().stream()
+                            .map(player -> tuple(
+                                    player.getName().value(),
+                                    player.getUserId(),
+                                    player.getPlayerType(),
+                                    player.getIsReady(),
+                                    player.getColorIndex(),
+                                    player.getProbability()))
+                            .toList());
+        }
+
+        @Test
+        void 호스트와_방_상태와_가중치와_QR_코드가_원래와_같다() {
+            // given
+            final Room original = 게임_한_판을_끝낸_방();
+
+            // when
+            final Room restored = Room.restore(original.toSnapshot());
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(restored.getJoinCode()).isEqualTo(joinCode);
+                softly.assertThat(restored.getHost().getName()).isEqualTo(호스트_한스);
+                softly.assertThat(restored.getRoomState()).isEqualTo(RoomState.SCORE_BOARD);
+                softly.assertThat(restored.getAdjustmentWeight()).isEqualTo(0.7);
+                softly.assertThat(restored.getQrCode().getUrl()).isEqualTo("https://example.com/qr.png");
+                softly.assertThat(restored.getQrCode().getStatus()).isEqualTo(QrCodeStatus.SUCCESS);
+            });
+        }
+
+        // 복원하면서 입장 절차를 다시 밟으면 확률이 균등하게 초기화된다.
+        @Test
+        void 게임_결과로_조정된_확률을_초기화하지_않는다() {
+            // given
+            final Room original = 게임_한_판을_끝낸_방();
+
+            // when
+            final Room restored = Room.restore(original.toSnapshot());
+
+            // then
+            assertThat(restored.findPlayer(호스트_한스).getProbability())
+                    .isNotEqualTo(restored.findPlayer(게스트_꾹이).getProbability());
+        }
+
+        @Test
+        void 복원한_방의_호스트는_명단에_있는_플레이어와_같은_객체다() {
+            // when
+            final Room restored = Room.restore(게임_한_판을_끝낸_방().toSnapshot());
+
+            // then
+            assertThat(restored.getHost()).isSameAs(restored.findPlayer(호스트_한스));
+        }
+
+        @Test
+        void 복원한_방에_새로_들어온_플레이어는_쓰이지_않은_색상을_받는다() {
+            // given
+            final Room restored = Room.restore(room.toSnapshot());
+            final Integer hostColor = restored.findPlayer(호스트_한스).getColorIndex();
+
+            // when: 색상은 9개라 8명이 더 들어오면 남은 색을 모두 쓴다
+            for (int i = 0; i < 8; i++) {
+                restored.joinGuest(new PlayerName("게스트" + i));
+            }
+
+            // then
+            assertThat(restored.getPlayers())
+                    .extracting(Player::getColorIndex)
+                    .doesNotHaveDuplicates()
+                    .contains(hostColor);
         }
     }
 }

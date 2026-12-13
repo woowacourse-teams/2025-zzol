@@ -10,8 +10,10 @@ import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.player.PlayerName;
 import coffeeshout.room.domain.player.PlayerType;
 import coffeeshout.room.domain.repository.RoomRepository;
+import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import java.util.Map;
+import java.util.Optional;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import lombok.NonNull;
@@ -28,6 +30,7 @@ public class RoomCommandService {
     private final RoomQueryService roomQueryService;
     private final StreamPublisher streamPublisher;
     private final RoomPresencePublisher roomPresencePublisher;
+    private final RoomStateSnapshotStore roomStateSnapshotStore;
 
     /**
      * 게임 시작에 따른 {@code PLAYING} 전이.
@@ -67,7 +70,18 @@ public class RoomCommandService {
                 .orElseGet(() -> RoomPresence.empty(joinCode));
 
         roomRepository.deleteByJoinCode(joinCode);
+        deleteSnapshot(joinCode);
         roomPresencePublisher.publish(before, RoomPresence.empty(joinCode));
+    }
+
+    /**
+     * 스냅샷에 담긴 방을 이 인스턴스의 메모리에 다시 만든다(ADR-0042). 방에 있던 사람은 그대로이므로
+     * 방 참여 상태 알림은 내보내지 않는다.
+     *
+     * @return 스냅샷이 없으면 빈 값
+     */
+    public Optional<Room> restoreFromSnapshot(@NonNull JoinCode joinCode) {
+        return roomStateSnapshotStore.find(joinCode).map(snapshot -> roomRepository.save(Room.restore(snapshot)));
     }
 
     public boolean removePlayer(JoinCode joinCode, PlayerName playerName) {
@@ -219,8 +233,32 @@ public class RoomCommandService {
 
     private Room save(RoomPresence before, Room room) {
         final Room saved = roomRepository.save(room);
+        saveSnapshot(room);
         roomPresencePublisher.publish(before, RoomPresence.of(room));
         return saved;
+    }
+
+    // 게임 중에는 스냅샷을 갱신하지 않는다. 진행 중인 게임의 내부 상태와 타이머는 스냅샷에 담지 않으므로,
+    // 게임 중에 복원한 방은 그 게임을 시작하기 전 상태여야 한다 (ADR-0042)
+    //
+    // 스냅샷 저장 실패가 방 처리를 막지 않게 한다. 방의 원본은 메모리이고 스냅샷은 복원용 사본이다
+    private void saveSnapshot(Room room) {
+        if (room.getRoomState() == RoomState.PLAYING) {
+            return;
+        }
+        try {
+            roomStateSnapshotStore.save(room.toSnapshot());
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 방 스냅샷 저장 실패", room.getJoinCode(), e);
+        }
+    }
+
+    private void deleteSnapshot(JoinCode joinCode) {
+        try {
+            roomStateSnapshotStore.delete(joinCode);
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 방 스냅샷 삭제 실패", joinCode, e);
+        }
     }
 
     /**

@@ -22,6 +22,19 @@ public class Players {
         this.colorUsage = new ColorUsage(joinCode);
     }
 
+    /**
+     * 이미 색과 확률이 정해진 플레이어들로 명단을 다시 만든다. 순서를 그대로 지키고,
+     * 쓰고 있는 색은 새로 들어오는 플레이어에게 다시 주지 않는다(ADR-0042).
+     */
+    public static Players restore(String joinCode, List<Player> restoredPlayers) {
+        final Players players = new Players(joinCode);
+        for (Player player : restoredPlayers) {
+            players.colorUsage.occupy(player.getColorIndex());
+            players.players.add(player);
+        }
+        return players;
+    }
+
     public Player join(Player player) {
         player.assignColorIndex(colorUsage.pickRandomOne());
         player.updateProbability(Probability.ZERO);

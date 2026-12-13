@@ -21,7 +21,9 @@ public record NunchiResultResponse(List<Entry> results) {
     public static NunchiResultResponse of(MiniGameResult result, Map<Gamer, MiniGameScore> scores) {
         final List<Entry> entries = scores.entrySet().stream()
                 .map(e -> new Entry(
-                        e.getKey().getName(), result.getPlayerRank(e.getKey()), ((NunchiScore) e.getValue()).getTier()))
+                        e.getKey().getName(),
+                        result.getPlayerRank(e.getKey()),
+                        NunchiScore.tierOf(e.getValue().getValue())))
                 .sorted(Comparator.comparingInt(Entry::rank)) // rank 오름차순
                 .toList();
         return new NunchiResultResponse(entries);

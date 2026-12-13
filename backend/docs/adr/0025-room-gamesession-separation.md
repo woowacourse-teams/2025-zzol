@@ -233,6 +233,8 @@ public record MiniGameFinishedEvent(
 
 ### 6. GameSession 생명주기 자동 관리 (이벤트 기반)
 
+> 개정(ADR-0041): 방과 세션은 방을 소유한 인스턴스 하나에만 있다. 아래의 "세션을 소유한 인스턴스"는 그 인스턴스 하나를 뜻한다. Stream Consumer로 처리한다는 결정은 그대로다.
+
 GameSession 생성·정리를 서비스 호출 누락에 의존하지 않도록 Room 생명주기 이벤트에 연결한다.
 
 ```text

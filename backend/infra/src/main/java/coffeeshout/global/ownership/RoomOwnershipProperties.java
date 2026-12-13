@@ -14,4 +14,13 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "room-ownership")
 public record RoomOwnershipProperties(
-        @NotNull Duration leaseTtl, @NotNull Duration renewInterval) {}
+        @NotNull Duration leaseTtl, @NotNull Duration renewInterval) {
+
+    // 연장 주기는 @Scheduled가 프로퍼티를 직접 읽는다. 여기서는 임대가 연장보다 먼저 만료되는 설정을 기동할 때 막는다
+    public RoomOwnershipProperties {
+        if (leaseTtl != null && renewInterval != null && renewInterval.compareTo(leaseTtl) >= 0) {
+            throw new IllegalArgumentException("room-ownership.renew-interval은 lease-ttl보다 짧아야 합니다: renew-interval="
+                    + renewInterval + ", lease-ttl=" + leaseTtl);
+        }
+    }
+}

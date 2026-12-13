@@ -97,7 +97,7 @@ L0  순수      :common                                     ← Spring 무관
 | `nickname/`   | ProfanityChecker, WordPicker, 닉네임 제출·검열 이벤트                |
 | `outbox/`     | OutboxSavedEvent, OutboxStatus                            |
 | `persistence/` | LikePattern                                              |
-| `redis/`      | BaseEvent, WorkQueueEvent, StreamKey 인터페이스                 |
+| `redis/`      | BaseEvent, RoomScopedEvent, WorkQueueEvent, StreamKey 인터페이스 |
 
 `:infra` 모듈이 담는 것:
 

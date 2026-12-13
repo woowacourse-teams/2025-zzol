@@ -15,6 +15,8 @@ import coffeeshout.room.domain.event.PlayerReadyEvent;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.support.app.IntegrationTestSupport;
 import coffeeshout.support.app.SecondInstance;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -81,15 +83,29 @@ class RoomSingleOwnerIntegrationTest extends IntegrationTestSupport {
                 .untilAsserted(() -> assertThat(미니게임_기록_수()).isEqualTo(1));
         assertThat(게임을_시작했는가(gameSessionService, joinCode)).isTrue();
 
-        // then: 다른 인스턴스는 그 방의 게임을 실행하지 않는다
+        // then: 다른 인스턴스는 시작 메시지를 읽고도 그 방의 게임을 실행하지 않는다.
+        // 메시지를 아직 읽지 않아서 실행하지 않은 것과 구분하려고, 읽은 것부터 확인한다
+        await().atMost(Duration.ofSeconds(5))
+                .untilAsserted(() -> assertThat(두_번째_인스턴스가_읽은_미니게임_메시지_수()).isGreaterThanOrEqualTo(1));
         final GameSessionService secondGameSessionService = secondInstance.getBean(GameSessionService.class);
         assertThat(게임을_시작했는가(secondGameSessionService, joinCode)).isFalse();
+        assertThat(미니게임_기록_수()).isEqualTo(1);
     }
 
     private boolean 게임을_시작했는가(GameSessionService service, String joinCode) {
         return service.findSession(new JoinCode(joinCode))
                 .map(session -> session.getCompletedTypes().contains(MiniGameType.CARD_GAME))
                 .orElse(false);
+    }
+
+    // 스트림에서 꺼낸 메시지는 소유 여부와 무관하게 소비 카운터에 잡힌다
+    private double 두_번째_인스턴스가_읽은_미니게임_메시지_수() {
+        final Counter counter = secondInstance
+                .getBean(MeterRegistry.class)
+                .find("redis.stream.consumed")
+                .tag("stream", MinigameStreamKey.EVENTS.getRedisKey())
+                .counter();
+        return counter == null ? 0 : counter.count();
     }
 
     private int 미니게임_기록_수() {

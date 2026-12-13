@@ -40,6 +40,7 @@
 [RedisStreamListenerStarter]
   StreamKey별 StreamMessageListenerContainer + 전용 ThreadPool로 폴링
   payload JSON 역직렬화 → @JsonTypeInfo로 구체 타입 복원
+  스트림별로 최근 eventId를 max-length개까지 기억하고, 이미 받은 eventId의 레코드는 건너뛴다
   traceparent 필드에서 컨텍스트 복원 → consumer span 스코프 안에서 디스패치
       │
       ▼

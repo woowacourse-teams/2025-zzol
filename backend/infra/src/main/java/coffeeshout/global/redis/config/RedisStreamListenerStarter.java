@@ -106,6 +106,7 @@ public class RedisStreamListenerStarter {
             // 소비 경로 없는 스트림에 시계열이 생기고, 정지 룰이 그 스트림에서 영구 발화한다.
             // 0으로 미리 노출하는 이유는 Prometheus rate()가 시계열의 첫 샘플을 증가로 세지 않아서다.
             consumedCounters.computeIfAbsent(streamKey, this::registerConsumedCounter);
+            duplicatedCounters.computeIfAbsent(streamKey, this::registerDuplicatedCounter);
 
             // start/await 이전에 등록한다 — await 실패로 기동이 중단돼도
             // 이미 start된 컨테이너가 레지스트리의 @PreDestroy stop 대상에 포함된다
@@ -202,7 +203,7 @@ public class RedisStreamListenerStarter {
         }
         try {
             final BaseEvent event = redisObjectMapper.readValue(payload, BaseEvent.class);
-            if (isAlreadyReceived(message.getStream(), event)) {
+            if (!rememberEventId(message.getStream(), event)) {
                 log.warn(
                         "이미 받은 이벤트라 건너뜁니다: stream={}, recordId={}, eventId={}",
                         message.getStream(),
@@ -225,11 +226,13 @@ public class RedisStreamListenerStarter {
     // 발행 쪽 Lettuce는 재연결하면 응답을 받지 못한 XADD를 다시 보내고, Outbox도 같은 이벤트를 다시 발행할 수 있다.
     // 둘 다 레코드 ID는 다르고 eventId는 같은 레코드를 만든다. 기억하는 개수는 그 스트림의 max-length다.
     // 스트림에 남아 있을 수 있는 범위 안에서 들어온 중복을 걸러낸다.
-    private boolean isAlreadyReceived(String streamKey, BaseEvent event) {
+    //
+    // 반환값은 처음 받은 eventId인지다. eventId가 없는 이벤트는 가릴 수 없으므로 처음 받은 것으로 본다.
+    private boolean rememberEventId(String streamKey, BaseEvent event) {
         if (event.eventId() == null) {
-            return false;
+            return true;
         }
-        return !recentEventIds
+        return recentEventIds
                 .computeIfAbsent(streamKey, key -> new RecentEventIds(properties.maxLength(key)))
                 .add(event.eventId());
     }

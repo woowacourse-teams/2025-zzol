@@ -55,6 +55,7 @@ public class RedisStreamListenerStarter {
     // 스트림별 소비 카운터. 리스너를 만든 스트림에만 생기므로 이 맵의 키 집합이 곧
     // RedisStreamConsumptionStalled 룰의 대상이다(#1744).
     private final Map<String, Counter> consumedCounters = new ConcurrentHashMap<>();
+    private final ReceivedEventIdRegistry receivedEventIdRegistry;
 
     public RedisStreamListenerStarter(
             RedisStreamProperties properties,
@@ -75,6 +76,7 @@ public class RedisStreamListenerStarter {
         this.applicationContext = applicationContext;
         this.containerRegistry = containerRegistry;
         this.meterRegistry = meterRegistry;
+        this.receivedEventIdRegistry = new ReceivedEventIdRegistry(properties, meterRegistry);
     }
 
     @PostConstruct
@@ -102,6 +104,7 @@ public class RedisStreamListenerStarter {
             // 소비 경로 없는 스트림에 시계열이 생기고, 정지 룰이 그 스트림에서 영구 발화한다.
             // 0으로 미리 노출하는 이유는 Prometheus rate()가 시계열의 첫 샘플을 증가로 세지 않아서다.
             consumedCounters.computeIfAbsent(streamKey, this::registerConsumedCounter);
+            receivedEventIdRegistry.register(streamKey);
 
             // start/await 이전에 등록한다 — await 실패로 기동이 중단돼도
             // 이미 start된 컨테이너가 레지스트리의 @PreDestroy stop 대상에 포함된다
@@ -198,6 +201,14 @@ public class RedisStreamListenerStarter {
         }
         try {
             final BaseEvent event = redisObjectMapper.readValue(payload, BaseEvent.class);
+            if (!receivedEventIdRegistry.receive(message.getStream(), event)) {
+                log.warn(
+                        "이미 받은 이벤트라 건너뜁니다: stream={}, recordId={}, eventId={}",
+                        message.getStream(),
+                        message.getId(),
+                        event.eventId());
+                return;
+            }
             streamTracePropagator.runInConsumerScope(
                     fields, EventTypeName.of(event), () -> eventDispatcher.handle(message.getStream(), event));
         } catch (JsonProcessingException e) {

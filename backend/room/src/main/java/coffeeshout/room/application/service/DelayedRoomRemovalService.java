@@ -86,6 +86,10 @@ public class DelayedRoomRemovalService {
     }
 
     private void executeRoomRemoval(JoinCode joinCode) {
+        if (!roomOwnership.owns(joinCode.getValue())) {
+            log.info("소유하지 않은 방이라 삭제를 건너뜁니다: joinCode={}", joinCode.getValue());
+            return;
+        }
         try {
             roomCommandService.delete(joinCode);
             wsRecoveryService.cleanup(joinCode.getValue());

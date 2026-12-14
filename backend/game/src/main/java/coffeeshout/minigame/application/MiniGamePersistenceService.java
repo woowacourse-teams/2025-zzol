@@ -35,8 +35,11 @@ public class MiniGamePersistenceService {
         // 방 PLAYING 전이는 :room이 GameSessionStartedEvent 수신 시 수행한다(ADR-0034 — 상태전이 이관).
         // :game은 자기 미니게임 엔티티만 저장하며, room_session id는 :room이 구현한 포트로 얻는다.
         final Long roomSessionId = roomSnapshotQuery.resolveRoomSessionId(event.joinCode());
-        final MiniGameEntity miniGameEntity = new MiniGameEntity(roomSessionId, miniGameType);
-        miniGameEntityRepository.save(miniGameEntity);
+        if (miniGameEntityRepository
+                .findByRoomSessionIdAndMiniGameType(roomSessionId, miniGameType)
+                .isEmpty()) {
+            miniGameEntityRepository.save(new MiniGameEntity(roomSessionId, miniGameType));
+        }
 
         // 첫 게임 시작 여부는 게임 수 상태를 소유한 GameSession이 판정한다(ADR-0025 Step 5).
         // PlayerEntity 스냅샷 생성은 PlayerType 등 Room 도메인에 접근해야 하므로 :room이 소유한다 —

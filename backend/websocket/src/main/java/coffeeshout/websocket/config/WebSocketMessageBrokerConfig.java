@@ -1,5 +1,6 @@
 package coffeeshout.websocket.config;
 
+import coffeeshout.websocket.WebSocketSessionRegistry;
 import coffeeshout.websocket.interceptor.ShutdownAwareHandshakeInterceptor;
 import coffeeshout.websocket.interceptor.WebSocketInboundMetricInterceptor;
 import coffeeshout.websocket.interceptor.WebSocketOutboundMetricInterceptor;
@@ -18,6 +19,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import org.springframework.web.socket.config.annotation.EnableWebSocketMessageBroker;
 import org.springframework.web.socket.config.annotation.StompEndpointRegistry;
 import org.springframework.web.socket.config.annotation.WebSocketMessageBrokerConfigurer;
+import org.springframework.web.socket.config.annotation.WebSocketTransportRegistration;
 
 @Configuration
 @EnableWebSocketMessageBroker
@@ -33,6 +35,7 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
     private final WebSocketInboundMetricInterceptor webSocketInboundMetricInterceptor;
     private final WebSocketOutboundMetricInterceptor webSocketOutboundMetricInterceptor;
     private final ShutdownAwareHandshakeInterceptor shutdownAwareHandshakeInterceptor;
+    private final WebSocketSessionRegistry webSocketSessionRegistry;
     private final ObservationRegistry observationRegistry;
     private final ContextSnapshotFactory snapshotFactory;
 
@@ -42,6 +45,7 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
             WebSocketInboundMetricInterceptor webSocketInboundMetricInterceptor,
             WebSocketOutboundMetricInterceptor webSocketOutboundMetricInterceptor,
             ShutdownAwareHandshakeInterceptor shutdownAwareHandshakeInterceptor,
+            WebSocketSessionRegistry webSocketSessionRegistry,
             ObservationRegistry observationRegistry,
             ContextSnapshotFactory snapshotFactory) {
         this.stompPrincipalInterceptor = stompPrincipalInterceptor;
@@ -49,6 +53,7 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
         this.webSocketInboundMetricInterceptor = webSocketInboundMetricInterceptor;
         this.webSocketOutboundMetricInterceptor = webSocketOutboundMetricInterceptor;
         this.shutdownAwareHandshakeInterceptor = shutdownAwareHandshakeInterceptor;
+        this.webSocketSessionRegistry = webSocketSessionRegistry;
         this.observationRegistry = observationRegistry;
         this.snapshotFactory = snapshotFactory;
     }
@@ -78,6 +83,11 @@ public class WebSocketMessageBrokerConfig implements WebSocketMessageBrokerConfi
                 .setAllowedOriginPatterns("*")
                 .addInterceptors(shutdownAwareHandshakeInterceptor)
                 .withSockJS();
+    }
+
+    @Override
+    public void configureWebSocketTransport(WebSocketTransportRegistration registration) {
+        registration.addDecoratorFactory(webSocketSessionRegistry);
     }
 
     @Override

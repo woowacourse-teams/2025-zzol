@@ -5,6 +5,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -40,13 +41,22 @@ public class RoomOwnership {
     private final Set<String> ownedJoinCodes = ConcurrentHashMap.newKeySet();
     private final StringRedisTemplate stringRedisTemplate;
     private final RoomOwnershipProperties properties;
+    private final ApplicationEventPublisher eventPublisher;
+    private volatile boolean handingOver = false;
 
-    public RoomOwnership(StringRedisTemplate stringRedisTemplate, RoomOwnershipProperties properties) {
+    public RoomOwnership(
+            StringRedisTemplate stringRedisTemplate,
+            RoomOwnershipProperties properties,
+            ApplicationEventPublisher eventPublisher) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.properties = properties;
+        this.eventPublisher = eventPublisher;
     }
 
     public boolean claim(String joinCode) {
+        if (handingOver) {
+            return false;
+        }
         if (ownedJoinCodes.contains(joinCode)) {
             return true;
         }
@@ -59,8 +69,20 @@ public class RoomOwnership {
         return true;
     }
 
+    public void startHandover() {
+        this.handingOver = true;
+    }
+
+    public boolean isHandingOver() {
+        return handingOver;
+    }
+
     public boolean owns(String joinCode) {
         return ownedJoinCodes.contains(joinCode);
+    }
+
+    public Set<String> ownedJoinCodes() {
+        return Set.copyOf(ownedJoinCodes);
     }
 
     public synchronized void release(String joinCode) {
@@ -74,13 +96,15 @@ public class RoomOwnership {
     public void renewLeases() {
         final String leaseTtlMillis = String.valueOf(properties.leaseTtl().toMillis());
         for (String joinCode : ownedJoinCodes) {
-            renewLease(joinCode, leaseTtlMillis);
+            if (!renewLease(joinCode, leaseTtlMillis)) {
+                eventPublisher.publishEvent(new RoomOwnershipLostEvent(joinCode));
+            }
         }
     }
 
-    private synchronized void renewLease(String joinCode, String leaseTtlMillis) {
+    private synchronized boolean renewLease(String joinCode, String leaseTtlMillis) {
         if (!ownedJoinCodes.contains(joinCode)) {
-            return;
+            return true;
         }
         try {
             final Long renewed =
@@ -88,10 +112,12 @@ public class RoomOwnership {
             if (Long.valueOf(0).equals(renewed)) {
                 ownedJoinCodes.remove(joinCode);
                 log.error("다른 인스턴스가 방을 소유하고 있어 소유를 내려놓습니다: joinCode={}", joinCode);
+                return false;
             }
         } catch (Exception e) {
             log.warn("방 소유 임대 연장 실패: joinCode={}", joinCode, e);
         }
+        return true;
     }
 
     private String key(String joinCode) {

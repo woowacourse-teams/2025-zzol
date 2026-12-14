@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import coffeeshout.InfraModuleIntegrationTest;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
@@ -19,6 +21,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
 
+    private final List<Object> publishedEvents = new ArrayList<>();
     private RoomOwnership mine;
     private RoomOwnership others;
     private String joinCode;
@@ -26,8 +29,8 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
     @BeforeEach
     void setUp() {
         final RoomOwnershipProperties properties = new RoomOwnershipProperties(LEASE_TTL, Duration.ofSeconds(10));
-        mine = new RoomOwnership(stringRedisTemplate, properties);
-        others = new RoomOwnership(stringRedisTemplate, properties);
+        mine = new RoomOwnership(stringRedisTemplate, properties, publishedEvents::add);
+        others = new RoomOwnership(stringRedisTemplate, properties, event -> {});
         joinCode = UUID.randomUUID().toString();
     }
 
@@ -58,6 +61,21 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(claimed).isFalse();
                 softly.assertThat(mine.owns(joinCode)).isFalse();
+            });
+        }
+
+        @Test
+        void 이관을_시작한_인스턴스는_새로_잡지_못한다() {
+            // given
+            mine.startHandover();
+
+            // when
+            final boolean claimed = mine.claim(joinCode);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(claimed).isFalse();
+                softly.assertThat(others.claim(joinCode)).isTrue();
             });
         }
 
@@ -154,7 +172,20 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(mine.owns(joinCode)).isFalse();
                 softly.assertThat(others.owns(joinCode)).isTrue();
+                softly.assertThat(publishedEvents).containsExactly(new RoomOwnershipLostEvent(joinCode));
             });
+        }
+
+        @Test
+        void 연장에_성공하면_소유를_잃었다고_알리지_않는다() {
+            // given
+            mine.claim(joinCode);
+
+            // when
+            mine.renewLeases();
+
+            // then
+            assertThat(publishedEvents).isEmpty();
         }
     }
 

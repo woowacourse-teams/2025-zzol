@@ -17,6 +17,7 @@ import coffeeshout.room.domain.RoomState;
 import coffeeshout.room.domain.RoomStateSnapshot;
 import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
 import coffeeshout.room.domain.player.PlayerName;
+import coffeeshout.room.domain.repository.RoomRepository;
 import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
 import java.time.Duration;
 import java.util.Map;
@@ -277,6 +278,9 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
         RoomStateSnapshotStore roomStateSnapshotStore;
 
         @Autowired
+        RoomRepository roomRepository;
+
+        @Autowired
         StringRedisTemplate stringRedisTemplate;
 
         @Value("${room.removalDelay}")
@@ -365,6 +369,41 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
 
             // then
             assertThat(roomStateSnapshotStore.find(joinCode)).isEmpty();
+        }
+
+        @Test
+        void 다른_인스턴스로_넘긴_방은_메모리에서만_내리고_최신_스냅샷을_남긴다() {
+            // given
+            roomCommandService.joinGuest(joinCode, 게스트, null);
+            final RoomStateSnapshot current =
+                    roomQueryService.getByJoinCode(joinCode).toSnapshot();
+            roomStateSnapshotStore.delete(joinCode);
+
+            // when
+            roomCommandService.evict(joinCode);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(roomRepository.findByJoinCode(joinCode)).isEmpty();
+                softly.assertThat(roomStateSnapshotStore.find(joinCode)).contains(current);
+            });
+        }
+
+        @Test
+        void 소유를_잃은_방은_스냅샷을_덮어쓰지_않고_메모리에서만_내린다() {
+            // given
+            final RoomStateSnapshot before =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+            roomQueryService.getByJoinCode(joinCode).joinGuest(게스트);
+
+            // when
+            roomCommandService.discard(joinCode);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(roomRepository.findByJoinCode(joinCode)).isEmpty();
+                softly.assertThat(roomStateSnapshotStore.find(joinCode)).contains(before);
+            });
         }
 
         @Test

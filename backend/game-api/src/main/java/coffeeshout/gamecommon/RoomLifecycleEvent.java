@@ -49,4 +49,16 @@ public sealed interface RoomLifecycleEvent extends RoomScopedEvent {
             this(UUID.randomUUID().toString(), Instant.now(), joinCode, newHostName);
         }
     }
+
+    record HandedOver(String eventId, Instant timestamp, String joinCode) implements RoomLifecycleEvent {
+
+        public HandedOver(String joinCode) {
+            this(UUID.randomUUID().toString(), Instant.now(), joinCode);
+        }
+
+        @Override
+        public boolean closesRoom() {
+            return true;
+        }
+    }
 }

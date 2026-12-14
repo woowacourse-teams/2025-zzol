@@ -3,6 +3,8 @@ package coffeeshout.minigame.application;
 import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 
 import coffeeshout.cardgame.domain.CardGameScore;
 import coffeeshout.fixture.GameSessionSnapshotStoreFake;
@@ -12,6 +14,7 @@ import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.MiniGameFactory;
 import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.GlobalErrorCode;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionErrorCode;
 import coffeeshout.minigame.domain.GameSessionRepository;
@@ -39,13 +42,15 @@ class GameSessionServiceTest {
 
     private GameSessionRepository repository;
     private GameSessionSnapshotStoreFake snapshotStore;
+    private RoomOwnership roomOwnership;
     private GameSessionService service;
 
     @BeforeEach
     void setUp() {
         repository = new MemoryGameSessionRepository();
         snapshotStore = new GameSessionSnapshotStoreFake();
-        service = new GameSessionService(repository, snapshotStore, List.of());
+        roomOwnership = mock(RoomOwnership.class);
+        service = new GameSessionService(repository, snapshotStore, roomOwnership, List.of());
     }
 
     private Playable game(MiniGameType type) {
@@ -151,7 +156,7 @@ class GameSessionServiceTest {
             for (MiniGameType type : types) {
                 factories.add(factory(type));
             }
-            return new GameSessionService(repository, snapshotStore, factories);
+            return new GameSessionService(repository, snapshotStore, roomOwnership, factories);
         }
 
         @Test
@@ -341,6 +346,7 @@ class GameSessionServiceTest {
             sut = new GameSessionService(
                     repository,
                     snapshotStore,
+                    roomOwnership,
                     List.of(factory(MiniGameType.CARD_GAME), factory(MiniGameType.RACING_GAME)));
             sut.initSession(JOIN_CODE, HOST);
         }
@@ -465,6 +471,87 @@ class GameSessionServiceTest {
 
             // then
             assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
+        }
+    }
+
+    @Nested
+    class 다른_인스턴스와_세션을_주고받을_때 {
+
+        private GameSessionService sut;
+
+        @BeforeEach
+        void setUp() {
+            sut = new GameSessionService(
+                    repository, snapshotStore, roomOwnership, List.of(factory(MiniGameType.CARD_GAME)));
+            sut.initSession(JOIN_CODE, HOST);
+            sut.updateGames(
+                    new MiniGameSelectEvent(JOIN_CODE.getValue(), HOST.getName(), List.of(MiniGameType.CARD_GAME)));
+        }
+
+        @Test
+        void 넘긴_세션은_메모리에서_내리고_스냅샷은_남긴다() {
+            // when
+            sut.evictSession(JOIN_CODE);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
+                softly.assertThat(snapshotStore.find(JOIN_CODE)).isPresent();
+            });
+        }
+
+        @Test
+        void 소유한_방의_세션이_메모리에_없으면_스냅샷으로_복원한다() {
+            // given
+            sut.evictSession(JOIN_CODE);
+            given(roomOwnership.owns(JOIN_CODE.getValue())).willReturn(true);
+
+            // when
+            final List<MiniGameType> selectedTypes = sut.getSelectedTypes(JOIN_CODE);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(selectedTypes).containsExactly(MiniGameType.CARD_GAME);
+                softly.assertThat(repository.existsByJoinCode(JOIN_CODE)).isTrue();
+            });
+        }
+
+        @Test
+        void 방을_넘기는_중인_인스턴스는_세션을_다시_복원하지_않는다() {
+            // given
+            sut.evictSession(JOIN_CODE);
+            given(roomOwnership.owns(JOIN_CODE.getValue())).willReturn(true);
+            given(roomOwnership.isHandingOver()).willReturn(true);
+
+            // when & then
+            assertThat(sut.findSession(JOIN_CODE)).isEmpty();
+        }
+
+        @Test
+        void 소유하지_않은_방의_세션은_복원하지_않는다() {
+            // given
+            sut.evictSession(JOIN_CODE);
+
+            // when & then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(sut.findSession(JOIN_CODE)).isEmpty();
+                softly.assertThat(sut.existsByJoinCode(JOIN_CODE)).isFalse();
+            });
+        }
+
+        @Test
+        void 소유를_잃은_세션은_스냅샷을_덮어쓰지_않고_메모리에서만_내린다() {
+            // given
+            final GameSessionSnapshot before = snapshotStore.find(JOIN_CODE).orElseThrow();
+
+            // when
+            sut.discardSession(JOIN_CODE);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
+                softly.assertThat(snapshotStore.find(JOIN_CODE)).contains(before);
+            });
         }
     }
 }

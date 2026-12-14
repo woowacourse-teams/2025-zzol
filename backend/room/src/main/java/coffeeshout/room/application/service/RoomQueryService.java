@@ -7,6 +7,7 @@ import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.repository.RoomRepository;
 import java.util.List;
+import java.util.Optional;
 import lombok.NonNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -16,15 +17,18 @@ import org.springframework.stereotype.Service;
 public class RoomQueryService {
 
     private final RoomRepository roomRepository;
+    private final RoomAdoptionService roomAdoptionService;
 
     public Room getByJoinCode(@NonNull JoinCode joinCode) {
-        return roomRepository
-                .findByJoinCode(joinCode)
-                .orElseThrow(() -> new BusinessException(GlobalErrorCode.NOT_EXIST, "방이 존재하지 않습니다."));
+        return find(joinCode).orElseThrow(() -> new BusinessException(GlobalErrorCode.NOT_EXIST, "방이 존재하지 않습니다."));
     }
 
     public boolean existsByJoinCode(@NonNull JoinCode joinCode) {
-        return roomRepository.existsByJoinCode(joinCode);
+        return find(joinCode).isPresent();
+    }
+
+    private Optional<Room> find(JoinCode joinCode) {
+        return roomRepository.findByJoinCode(joinCode).or(() -> roomAdoptionService.adopt(joinCode));
     }
 
     public List<Player> getPlayers(@NonNull JoinCode joinCode) {
@@ -34,8 +38,7 @@ public class RoomQueryService {
 
     public boolean existsPlayer(
             @NonNull JoinCode joinCode, @NonNull coffeeshout.room.domain.player.PlayerName playerName) {
-        return roomRepository
-                .findByJoinCode(joinCode)
+        return find(joinCode)
                 .map(room -> room.getPlayers().stream().anyMatch(player -> player.sameName(playerName)))
                 .orElse(false);
     }

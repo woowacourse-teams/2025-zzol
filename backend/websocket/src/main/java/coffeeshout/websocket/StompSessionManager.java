@@ -2,6 +2,8 @@ package coffeeshout.websocket;
 
 import static org.springframework.util.Assert.isTrue;
 
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
@@ -120,6 +122,14 @@ public class StompSessionManager {
         return playerSessionMap.keySet().stream()
                 .filter(playerKey -> playerKey.startsWith(prefix))
                 .count();
+    }
+
+    public List<String> getSessionIdsByJoinCode(@NonNull String joinCode) {
+        final String prefix = PlayerKey.prefix(joinCode);
+        return playerSessionMap.entrySet().stream()
+                .filter(entry -> entry.getKey().startsWith(prefix))
+                .map(Map.Entry::getValue)
+                .toList();
     }
 
     /**

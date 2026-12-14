@@ -6,6 +6,7 @@ import coffeeshout.gamecommon.MiniGameFactory;
 import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
 import coffeeshout.minigame.domain.GameSessionSnapshotStore;
@@ -26,6 +27,7 @@ public class GameSessionService {
 
     private final GameSessionRepository gameSessionRepository;
     private final GameSessionSnapshotStore gameSessionSnapshotStore;
+    private final RoomOwnership roomOwnership;
     private final Map<MiniGameType, MiniGameFactory> miniGameFactoryMap;
 
     /**
@@ -35,9 +37,11 @@ public class GameSessionService {
     public GameSessionService(
             GameSessionRepository gameSessionRepository,
             GameSessionSnapshotStore gameSessionSnapshotStore,
+            RoomOwnership roomOwnership,
             List<MiniGameFactory> miniGameFactories) {
         this.gameSessionRepository = gameSessionRepository;
         this.gameSessionSnapshotStore = gameSessionSnapshotStore;
+        this.roomOwnership = roomOwnership;
         this.miniGameFactoryMap = new EnumMap<>(MiniGameType.class);
         miniGameFactories.forEach(factory -> miniGameFactoryMap.put(factory.type(), factory));
     }
@@ -56,8 +60,7 @@ public class GameSessionService {
      * 세션이 반드시 존재한다고 가정하는 읽기 전용 조회.
      */
     public GameSession getSession(JoinCode joinCode) {
-        return gameSessionRepository
-                .findByJoinCode(joinCode)
+        return findSession(joinCode)
                 .orElseThrow(() -> new BusinessException(GlobalErrorCode.NOT_EXIST, "게임 세션이 존재하지 않습니다."));
     }
 
@@ -65,7 +68,7 @@ public class GameSessionService {
      * 세션 유무가 불확실할 때 사용하는 조회.
      */
     public Optional<GameSession> findSession(JoinCode joinCode) {
-        return gameSessionRepository.findByJoinCode(joinCode);
+        return gameSessionRepository.findByJoinCode(joinCode).or(() -> restoreIfOwned(joinCode));
     }
 
     /**
@@ -73,7 +76,7 @@ public class GameSessionService {
      * 사전 생성하므로(ADR-0025 결정 6) 세션 존재 = 방 존재이며, {@code :room} 조회 없이 판별할 수 있다.
      */
     public boolean existsByJoinCode(JoinCode joinCode) {
-        return gameSessionRepository.existsByJoinCode(joinCode);
+        return findSession(joinCode).isPresent();
     }
 
     /**
@@ -136,8 +139,36 @@ public class GameSessionService {
         deleteSnapshot(joinCode);
     }
 
+    public void evictSession(JoinCode joinCode) {
+        gameSessionRepository.findByJoinCode(joinCode).ifPresent(this::saveSnapshot);
+        gameSessionRepository.deleteByJoinCode(joinCode);
+    }
+
+    public void discardSession(JoinCode joinCode) {
+        gameSessionRepository.deleteByJoinCode(joinCode);
+    }
+
+    private synchronized Optional<GameSession> restoreIfOwned(JoinCode joinCode) {
+        if (roomOwnership.isHandingOver() || !roomOwnership.owns(joinCode.getValue())) {
+            return Optional.empty();
+        }
+        final Optional<GameSession> alreadyRestored = gameSessionRepository.findByJoinCode(joinCode);
+        if (alreadyRestored.isPresent()) {
+            return alreadyRestored;
+        }
+        return gameSessionSnapshotStore
+                .find(joinCode)
+                .map(snapshot -> gameSessionRepository.save(GameSession.restore(
+                        snapshot, type -> miniGameFactoryMap.get(type).create(joinCode.getValue()))));
+    }
+
     private GameSession save(GameSession session) {
         final GameSession saved = gameSessionRepository.save(session);
+        saveSnapshot(session);
+        return saved;
+    }
+
+    private void saveSnapshot(GameSession session) {
         try {
             synchronized (session) {
                 gameSessionSnapshotStore.save(session.toSnapshot());
@@ -145,7 +176,6 @@ public class GameSessionService {
         } catch (RuntimeException e) {
             log.error("JoinCode[{}] 게임 세션 스냅샷 저장 실패", session.getJoinCode(), e);
         }
-        return saved;
     }
 
     private void deleteSnapshot(JoinCode joinCode) {

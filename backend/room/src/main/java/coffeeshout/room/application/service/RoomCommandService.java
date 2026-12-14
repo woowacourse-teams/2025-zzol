@@ -73,6 +73,15 @@ public class RoomCommandService {
         roomPresencePublisher.publish(before, RoomPresence.empty(joinCode));
     }
 
+    public void evict(@NonNull JoinCode joinCode) {
+        roomRepository.findByJoinCode(joinCode).ifPresent(this::saveSnapshot);
+        roomRepository.deleteByJoinCode(joinCode);
+    }
+
+    public void discard(@NonNull JoinCode joinCode) {
+        roomRepository.deleteByJoinCode(joinCode);
+    }
+
     public boolean removePlayer(JoinCode joinCode, PlayerName playerName) {
         log.info("JoinCode[{}] 플레이어 퇴장 - 플레이어 이름: {} ", joinCode, playerName);
         final Room room = roomQueryService.getByJoinCode(joinCode);

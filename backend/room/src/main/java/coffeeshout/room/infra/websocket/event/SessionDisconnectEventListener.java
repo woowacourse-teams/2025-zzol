@@ -60,6 +60,11 @@ public class SessionDisconnectEventListener {
             final String playerKey = sessionManager.getPlayerKey(sessionId);
             log.info("플레이어 세션 해제 감지: playerKey={}, sessionId={}", playerKey, sessionId);
 
+            if (CloseStatus.SERVICE_RESTARTED.equalsCode(closeStatus)) {
+                sessionManager.removeSession(sessionId);
+                return;
+            }
+
             final BaseEvent playerDisconnectedEvent =
                     PlayerDisconnectedEvent.create(playerKey, sessionId, "SESSION_DISCONNECT");
             streamPublisher.publish(RoomStreamKey.BROADCAST, playerDisconnectedEvent);

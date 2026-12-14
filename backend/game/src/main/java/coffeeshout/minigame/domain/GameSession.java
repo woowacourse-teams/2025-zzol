@@ -4,10 +4,12 @@ import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerState;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
+import java.util.function.Function;
 import lombok.Getter;
 
 /**
@@ -37,6 +39,52 @@ public class GameSession {
         this.pendingGames = new LinkedList<>();
         this.completedGames = new ArrayList<>();
         this.status = GameSessionStatus.READY;
+    }
+
+    private GameSession(
+            JoinCode joinCode,
+            Gamer host,
+            List<Playable> pendingGames,
+            List<Playable> completedGames,
+            GameSessionStatus status) {
+        this.joinCode = joinCode;
+        this.host = host;
+        this.pendingGames = new LinkedList<>(pendingGames);
+        this.completedGames = new ArrayList<>(completedGames);
+        this.status = status;
+    }
+
+    public static GameSession restore(
+            GameSessionSnapshot snapshot, Function<MiniGameType, Playable> pendingGameFactory) {
+        return new GameSession(
+                new JoinCode(snapshot.joinCode()),
+                snapshot.host().toGamer(),
+                snapshot.pendingGames().stream().map(pendingGameFactory).toList(),
+                snapshot.completedGames().stream()
+                        .<Playable>map(CompletedGame::restore)
+                        .toList(),
+                snapshot.status());
+    }
+
+    public GameSessionSnapshot toSnapshot() {
+        if (status != GameSessionStatus.PLAYING) {
+            return snapshotOf(status, getSelectedTypes(), completedGames);
+        }
+        final List<MiniGameType> pendingWithCurrent = new ArrayList<>();
+        pendingWithCurrent.add(completedGames.getLast().getMiniGameType());
+        pendingWithCurrent.addAll(getSelectedTypes());
+        return snapshotOf(
+                GameSessionStatus.READY, pendingWithCurrent, completedGames.subList(0, completedGames.size() - 1));
+    }
+
+    private GameSessionSnapshot snapshotOf(
+            GameSessionStatus snapshotStatus, List<MiniGameType> pendingTypes, List<Playable> finishedGames) {
+        return new GameSessionSnapshot(
+                joinCode.getValue(),
+                GamerState.from(host),
+                snapshotStatus,
+                pendingTypes,
+                finishedGames.stream().map(CompletedGame::toState).toList());
     }
 
     /**

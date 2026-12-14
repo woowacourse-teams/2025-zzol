@@ -8,6 +8,7 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
+import coffeeshout.minigame.domain.GameSessionSnapshotStore;
 import coffeeshout.minigame.domain.MiniGameResult;
 import coffeeshout.minigame.domain.MiniGameScore;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -16,20 +17,27 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
+@Slf4j
 @Service
 public class GameSessionService {
 
     private final GameSessionRepository gameSessionRepository;
+    private final GameSessionSnapshotStore gameSessionSnapshotStore;
     private final Map<MiniGameType, MiniGameFactory> miniGameFactoryMap;
 
     /**
      * 팩토리 맵은 {@code :game}이 자기 팩토리 빈 전부를 보므로 composition root 없이 여기서 조립한다
      * (ADR-0025 Step 5 — 기존 {@code :app}의 {@code MiniGameFactoryConfig} 대체).
      */
-    public GameSessionService(GameSessionRepository gameSessionRepository, List<MiniGameFactory> miniGameFactories) {
+    public GameSessionService(
+            GameSessionRepository gameSessionRepository,
+            GameSessionSnapshotStore gameSessionSnapshotStore,
+            List<MiniGameFactory> miniGameFactories) {
         this.gameSessionRepository = gameSessionRepository;
+        this.gameSessionSnapshotStore = gameSessionSnapshotStore;
         this.miniGameFactoryMap = new EnumMap<>(MiniGameType.class);
         miniGameFactories.forEach(factory -> miniGameFactoryMap.put(factory.type(), factory));
     }
@@ -41,7 +49,7 @@ public class GameSessionService {
         if (gameSessionRepository.existsByJoinCode(joinCode)) {
             return;
         }
-        gameSessionRepository.save(new GameSession(joinCode, host));
+        save(new GameSession(joinCode, host));
     }
 
     /**
@@ -85,7 +93,7 @@ public class GameSessionService {
                 .toList();
 
         session.replaceGames(Gamer.guest(event.hostName()), games);
-        gameSessionRepository.save(session);
+        save(session);
     }
 
     /**
@@ -94,7 +102,7 @@ public class GameSessionService {
     public Playable startGame(JoinCode joinCode, Gamer requester, List<Gamer> gamers) {
         final GameSession session = getSession(joinCode);
         final Playable started = session.startNextGame(requester, gamers);
-        gameSessionRepository.save(session);
+        save(session);
         return started;
     }
 
@@ -104,7 +112,7 @@ public class GameSessionService {
     public int finishGame(JoinCode joinCode) {
         final GameSession session = getSession(joinCode);
         session.finishCurrentGame();
-        gameSessionRepository.save(session);
+        save(session);
         return session.roundCount();
     }
 
@@ -116,7 +124,7 @@ public class GameSessionService {
     public void updateHost(JoinCode joinCode, Gamer newHost) {
         findSession(joinCode).ifPresent(session -> {
             session.updateHost(newHost);
-            gameSessionRepository.save(session);
+            save(session);
         });
     }
 
@@ -125,6 +133,27 @@ public class GameSessionService {
      */
     public void deleteSession(JoinCode joinCode) {
         gameSessionRepository.deleteByJoinCode(joinCode);
+        deleteSnapshot(joinCode);
+    }
+
+    private GameSession save(GameSession session) {
+        final GameSession saved = gameSessionRepository.save(session);
+        try {
+            synchronized (session) {
+                gameSessionSnapshotStore.save(session.toSnapshot());
+            }
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 게임 세션 스냅샷 저장 실패", session.getJoinCode(), e);
+        }
+        return saved;
+    }
+
+    private void deleteSnapshot(JoinCode joinCode) {
+        try {
+            gameSessionSnapshotStore.delete(joinCode);
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 게임 세션 스냅샷 삭제 실패", joinCode, e);
+        }
     }
 
     /**

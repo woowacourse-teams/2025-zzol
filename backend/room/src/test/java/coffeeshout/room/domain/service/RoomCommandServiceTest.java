@@ -3,6 +3,7 @@ package coffeeshout.room.domain.service;
 import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatNoException;
+import static org.assertj.core.api.Assertions.tuple;
 
 import coffeeshout.RoomModuleServiceTest;
 import coffeeshout.fixture.TestDataHelper;
@@ -13,13 +14,19 @@ import coffeeshout.room.application.service.RoomQueryService;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomErrorCode;
 import coffeeshout.room.domain.RoomState;
+import coffeeshout.room.domain.RoomStateSnapshot;
+import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
 import coffeeshout.room.domain.player.PlayerName;
+import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
+import java.time.Duration;
 import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 
 class RoomCommandServiceTest extends RoomModuleServiceTest {
 
@@ -259,6 +266,139 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
                 softly.assertThat(room.getRoomState()).isEqualTo(RoomState.SCORE_BOARD);
                 softly.assertThat(room.findPlayer(hostName).getProbability().value())
                         .isLessThan(room.findPlayer(guestName).getProbability().value());
+            });
+        }
+    }
+
+    @Nested
+    class 스냅샷 {
+
+        @Autowired
+        RoomStateSnapshotStore roomStateSnapshotStore;
+
+        @Autowired
+        StringRedisTemplate stringRedisTemplate;
+
+        @Value("${room.removalDelay}")
+        Duration removalDelay;
+
+        private final PlayerName 호스트 = new PlayerName("호스트");
+        private final PlayerName 게스트 = new PlayerName("게스트");
+
+        @BeforeEach
+        void setUp() {
+            roomCommandService.saveIfAbsentRoom(joinCode, 호스트, 0.7);
+        }
+
+        @Test
+        void 방을_만들면_스냅샷을_저장한다() {
+            // when
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.hostName()).isEqualTo("호스트");
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.READY);
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::name)
+                        .containsExactly("호스트");
+            });
+        }
+
+        @Test
+        void 방이_바뀌면_스냅샷도_바뀐다() {
+            // when
+            roomCommandService.joinGuest(joinCode, 게스트, 7L);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode).orElseThrow().players())
+                    .extracting(PlayerState::name, PlayerState::userId)
+                    .containsExactly(tuple("호스트", null), tuple("게스트", 7L));
+        }
+
+        @Test
+        void 게임_중이_되면_스냅샷은_시작_전_상태로_남는다() {
+            // when
+            roomCommandService.markPlaying(joinCode);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode).orElseThrow().roomState())
+                    .isEqualTo(RoomState.READY);
+        }
+
+        @Test
+        void 게임_결과를_적용하면_조정된_확률을_스냅샷에_담는다() {
+            // given
+            roomCommandService.joinGuest(joinCode, 게스트, null);
+            roomCommandService.markPlaying(joinCode);
+
+            // when
+            roomCommandService.applyGameResult(joinCode, Map.of(호스트, 1, 게스트, 2), 1);
+
+            // then
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+            final Room room = roomQueryService.getByJoinCode(joinCode);
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.SCORE_BOARD);
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::probability)
+                        .containsExactly(
+                                room.findPlayer(호스트).getProbability().value(),
+                                room.findPlayer(게스트).getProbability().value())
+                        .doesNotHaveDuplicates();
+            });
+        }
+
+        @Test
+        void 스냅샷은_방의_최대_수명_뒤에_만료된다() {
+            // when & then
+            assertThat(stringRedisTemplate.getExpire("room:snapshot:" + joinCode.getValue()))
+                    .isBetween(removalDelay.toSeconds() - 10, removalDelay.toSeconds());
+        }
+
+        @Test
+        void 방을_삭제하면_스냅샷도_삭제한다() {
+            // when
+            roomCommandService.delete(joinCode);
+
+            // then
+            assertThat(roomStateSnapshotStore.find(joinCode)).isEmpty();
+        }
+
+        @Test
+        void 저장된_스냅샷으로_복원한_방은_원래와_같다() {
+            // given
+            roomCommandService.joinGuest(joinCode, 게스트, 7L);
+            final Room original = roomQueryService.getByJoinCode(joinCode);
+
+            // when
+            final Room restored =
+                    Room.restore(roomStateSnapshotStore.find(joinCode).orElseThrow());
+
+            // then
+            assertThat(restored.toSnapshot()).isEqualTo(original.toSnapshot());
+        }
+
+        @Test
+        void 게임_중에_플레이어가_나가면_스냅샷의_명단에서도_빠진다() {
+            // given
+            roomCommandService.joinGuest(joinCode, 게스트, null);
+            roomCommandService.markPlaying(joinCode);
+
+            // when
+            roomCommandService.removePlayer(joinCode, 호스트);
+
+            // then
+            final RoomStateSnapshot snapshot =
+                    roomStateSnapshotStore.find(joinCode).orElseThrow();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.players())
+                        .extracting(PlayerState::name)
+                        .containsExactly("게스트");
+                softly.assertThat(snapshot.hostName()).isEqualTo("게스트");
+                softly.assertThat(snapshot.roomState()).isEqualTo(RoomState.READY);
             });
         }
     }

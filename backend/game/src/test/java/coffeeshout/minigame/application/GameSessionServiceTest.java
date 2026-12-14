@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import coffeeshout.cardgame.domain.CardGameScore;
+import coffeeshout.fixture.GameSessionSnapshotStoreFake;
 import coffeeshout.fixture.StubPlayable;
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
@@ -14,6 +15,8 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionErrorCode;
 import coffeeshout.minigame.domain.GameSessionRepository;
+import coffeeshout.minigame.domain.GameSessionSnapshot;
+import coffeeshout.minigame.domain.GameSessionSnapshot.CompletedGameState;
 import coffeeshout.minigame.domain.GameSessionStatus;
 import coffeeshout.minigame.domain.MiniGameResult;
 import coffeeshout.minigame.domain.MiniGameScore;
@@ -35,16 +38,32 @@ class GameSessionServiceTest {
     private static final Gamer GUEST = Gamer.guest("게스트");
 
     private GameSessionRepository repository;
+    private GameSessionSnapshotStoreFake snapshotStore;
     private GameSessionService service;
 
     @BeforeEach
     void setUp() {
         repository = new MemoryGameSessionRepository();
-        service = new GameSessionService(repository, List.of());
+        snapshotStore = new GameSessionSnapshotStoreFake();
+        service = new GameSessionService(repository, snapshotStore, List.of());
     }
 
     private Playable game(MiniGameType type) {
         return new StubPlayable(type);
+    }
+
+    private MiniGameFactory factory(MiniGameType type) {
+        return new MiniGameFactory() {
+            @Override
+            public MiniGameType type() {
+                return type;
+            }
+
+            @Override
+            public Playable create(String joinCode) {
+                return new StubPlayable(type);
+            }
+        };
     }
 
     @Nested
@@ -127,26 +146,12 @@ class GameSessionServiceTest {
     @DisplayName("게임 선택 교체(updateGames)")
     class UpdateGames {
 
-        private MiniGameFactory factory(MiniGameType type) {
-            return new MiniGameFactory() {
-                @Override
-                public MiniGameType type() {
-                    return type;
-                }
-
-                @Override
-                public Playable create(String joinCode) {
-                    return new StubPlayable(type);
-                }
-            };
-        }
-
         private GameSessionService serviceWithFactories(MiniGameType... types) {
             final List<MiniGameFactory> factories = new java.util.ArrayList<>();
             for (MiniGameType type : types) {
                 factories.add(factory(type));
             }
-            return new GameSessionService(repository, factories);
+            return new GameSessionService(repository, snapshotStore, factories);
         }
 
         @Test
@@ -322,6 +327,143 @@ class GameSessionServiceTest {
 
             service.deleteSession(JOIN_CODE);
 
+            assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
+        }
+    }
+
+    @Nested
+    class 스냅샷 {
+
+        private GameSessionService sut;
+
+        @BeforeEach
+        void setUp() {
+            sut = new GameSessionService(
+                    repository,
+                    snapshotStore,
+                    List.of(factory(MiniGameType.CARD_GAME), factory(MiniGameType.RACING_GAME)));
+            sut.initSession(JOIN_CODE, HOST);
+        }
+
+        private void 게임을_선택한다(MiniGameType... types) {
+            sut.updateGames(new MiniGameSelectEvent(JOIN_CODE.getValue(), HOST.getName(), List.of(types)));
+        }
+
+        @Test
+        void 세션을_만들면_스냅샷을_저장한다() {
+            // when & then
+            assertThat(snapshotStore.find(JOIN_CODE)).isPresent();
+        }
+
+        @Test
+        void 게임을_선택하면_스냅샷의_대기열이_바뀐다() {
+            // when
+            게임을_선택한다(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
+
+            // then
+            assertThat(snapshotStore.find(JOIN_CODE).orElseThrow().pendingGames())
+                    .containsExactly(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
+        }
+
+        @Test
+        void 게임을_시작해도_스냅샷은_시작_전_상태로_남는다() {
+            // given
+            게임을_선택한다(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
+
+            // when
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
+
+            // then
+            final GameSessionSnapshot snapshot = snapshotStore.find(JOIN_CODE).orElseThrow();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(snapshot.pendingGames())
+                        .containsExactly(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
+                softly.assertThat(snapshot.completedGames()).isEmpty();
+            });
+        }
+
+        @Test
+        void 게임이_끝나면_끝난_게임을_스냅샷에_담는다() {
+            // given
+            게임을_선택한다(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
+
+            // when
+            sut.finishGame(JOIN_CODE);
+
+            // then
+            final GameSessionSnapshot snapshot = snapshotStore.find(JOIN_CODE).orElseThrow();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(snapshot.pendingGames()).containsExactly(MiniGameType.RACING_GAME);
+                softly.assertThat(snapshot.completedGames())
+                        .extracting(CompletedGameState::type)
+                        .containsExactly(MiniGameType.CARD_GAME);
+            });
+        }
+
+        @Test
+        void 세션을_삭제하면_스냅샷도_삭제한다() {
+            // when
+            sut.deleteSession(JOIN_CODE);
+
+            // then
+            assertThat(snapshotStore.find(JOIN_CODE)).isEmpty();
+        }
+
+        @Test
+        void 게임_중에_호스트가_바뀌면_스냅샷의_호스트도_바뀐다() {
+            // given
+            게임을_선택한다(MiniGameType.CARD_GAME);
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
+
+            // when
+            sut.updateHost(JOIN_CODE, GUEST);
+
+            // then
+            final GameSessionSnapshot snapshot = snapshotStore.find(JOIN_CODE).orElseThrow();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(snapshot.host().name()).isEqualTo(GUEST.getName());
+                softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.READY);
+                softly.assertThat(snapshot.pendingGames()).containsExactly(MiniGameType.CARD_GAME);
+            });
+        }
+
+        @Test
+        void 마지막_게임이_끝나면_스냅샷의_상태가_DONE이_된다() {
+            // given
+            게임을_선택한다(MiniGameType.CARD_GAME);
+            sut.startGame(JOIN_CODE, HOST, List.of(HOST, GUEST));
+
+            // when
+            sut.finishGame(JOIN_CODE);
+
+            // then
+            assertThat(snapshotStore.find(JOIN_CODE).orElseThrow().status()).isEqualTo(GameSessionStatus.DONE);
+        }
+
+        @Test
+        void 스냅샷_저장에_실패해도_세션_변경은_반영된다() {
+            // given
+            snapshotStore.failOnSave();
+
+            // when
+            게임을_선택한다(MiniGameType.CARD_GAME);
+
+            // then
+            assertThat(sut.getSelectedTypes(JOIN_CODE)).containsExactly(MiniGameType.CARD_GAME);
+        }
+
+        @Test
+        void 스냅샷_삭제에_실패해도_세션은_삭제된다() {
+            // given
+            snapshotStore.failOnDelete();
+
+            // when
+            sut.deleteSession(JOIN_CODE);
+
+            // then
             assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
         }
     }

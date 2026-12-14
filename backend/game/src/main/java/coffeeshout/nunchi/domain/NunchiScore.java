@@ -63,6 +63,16 @@ public class NunchiScore extends MiniGameScore {
         return tier;
     }
 
+    public static NunchiTier tierOf(long value) {
+        if (value >= MISS_VALUE) {
+            return NunchiTier.MISS;
+        }
+        if (value >= COLLISION_BASE) {
+            return NunchiTier.COLLISION;
+        }
+        return NunchiTier.SOLO;
+    }
+
     @Override
     public long getValue() {
         return value;

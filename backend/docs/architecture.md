@@ -176,6 +176,7 @@ L0  순수      :common                                     ← Spring 무관
 
 | phase | 빈 | 하는 일 | 소유 |
 | --- | --- | --- | --- |
+| `MAX` | `RoomHandoverLifecycle` | 소유한 방을 다른 인스턴스로 이관 | **우리** (`:room`) |
 | `MAX-1` | `WebSocketGracefulShutdownHandler` | WS 세션 드레인 | **우리** (`:websocket`) |
 | `MAX-1024` | `WebServerGracefulShutdownLifecycle` | HTTP 요청 드레인 | Spring Boot |
 | `MAX-2048` | `WebServerStartStopLifecycle` | 웹서버 stop | Spring Boot |
@@ -185,7 +186,8 @@ L0  순수      :common                                     ← Spring 무관
 
 각 자리의 근거:
 
-- **WS 세션 드레인이 가장 먼저** — HTTP 요청 드레인이 시작되기 전에 클라이언트를 정리해야 세션이 끊기지 않는다.
+- **방 이관이 가장 먼저** — 방을 넘기는 동안 Stream 폴러와 WS 연결이 살아 있어야 한다. 이관 이벤트를 자기 폴러로 받아 처리하고, 소유를 반납한 뒤에 그 방의 WS 연결을 끊는다 (ADR-0043).
+- **WS 세션 드레인이 이관 다음** — HTTP 요청 드레인이 시작되기 전에 클라이언트를 정리해야 세션이 끊기지 않는다.
 - **phase 1024인 폴러 정지가 phase 0인 커넥션 팩토리보다 먼저** — 순서가 뒤집히면 폴러가 정지된 팩토리에 무한 재시도한다 (#1573).
 - **phase 512인 게이지 소등이 폴러 정지 뒤, 커넥션 팩토리 앞** — 폴러가 멈춘 뒤에도 백로그는 관측 대상이다.
   기본값(`Integer.MAX_VALUE`)으로 두면 드레인(`spring.lifecycle.timeout-per-shutdown-phase: 5m`) 내내

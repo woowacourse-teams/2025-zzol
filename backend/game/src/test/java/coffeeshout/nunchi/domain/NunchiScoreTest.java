@@ -134,11 +134,9 @@ class NunchiScoreTest {
         }
     }
 
-    // 스냅샷에서 복원한 점수는 값만 남는다(ADR-0042). 결과 응답은 값으로 계층을 구한다.
     @Nested
     class 점수_값으로_계층을_가릴_때 {
 
-        // 밴드의 경계다. 충돌 밴드는 1e15에서, 미입력은 1e18에서 시작한다.
         @Test
         void 밴드의_경계값을_바로_위_계층으로_가린다() {
             SoftAssertions.assertSoftly(softly -> {

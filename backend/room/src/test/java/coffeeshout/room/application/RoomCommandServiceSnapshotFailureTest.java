@@ -22,10 +22,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-/**
- * 스냅샷 저장소가 실패해도 방 처리는 계속되는지 검증한다(ADR-0042).
- * 방의 원본은 메모리이고 스냅샷은 복원용 사본이다.
- */
 @ExtendWith(MockitoExtension.class)
 class RoomCommandServiceSnapshotFailureTest {
 

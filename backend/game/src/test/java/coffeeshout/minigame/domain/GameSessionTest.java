@@ -432,7 +432,6 @@ class GameSessionTest {
             });
         }
 
-        // 색상은 Gamer의 동등성에 들어가지 않아, 점수 맵의 키를 직접 꺼내 봐야 확인된다.
         @Test
         void 끝난_게임_참가자의_색상이_원래와_같다() {
             // given
@@ -447,7 +446,6 @@ class GameSessionTest {
                     .containsExactly(tuple("꾹이", 1L, 3), tuple("루키", null, 5));
         }
 
-        // 진행 중인 게임은 스냅샷에 없다. 게임 중에 복원한 세션은 그 게임을 다시 시작할 수 있어야 한다.
         @Test
         void 게임_중에_뜬_스냅샷은_진행_중인_게임을_대기열_맨_앞에_담는다() {
             // given

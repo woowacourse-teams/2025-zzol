@@ -19,8 +19,6 @@ class NunchiResultResponseTest {
     private final Gamer 루키 = Gamer.guest("루키");
     private final Gamer 한스 = Gamer.guest("한스");
 
-    // 스냅샷에서 복원한 점수는 NunchiScore가 아니라 값만 가진 CompletedGameScore다(ADR-0042).
-    // 점수 타입에서 계층을 꺼내면 복원한 방의 결과 조회가 캐스팅 오류로 실패한다.
     @Test
     void 스냅샷에서_복원한_점수로도_순위와_계층을_응답한다() {
         // given

@@ -11,9 +11,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * 스냅샷에서 복원한 끝난 게임. 점수와 순위만 가지고 있어 다시 진행할 수 없다(ADR-0042).
- */
 public class CompletedGame implements Playable {
 
     private final MiniGameType type;
@@ -37,9 +34,6 @@ public class CompletedGame implements Playable {
         return new CompletedGame(state.type(), new MiniGameResult(ranks), scores);
     }
 
-    /**
-     * 끝난 게임의 점수와 순위를 스냅샷 값으로 옮긴다. 게임 종류와 무관하게 {@link Playable}만 본다.
-     */
     public static CompletedGameState toState(Playable game) {
         final MiniGameResult result = game.getResult();
         final List<PlayerRecord> records = game.getScores().entrySet().stream()

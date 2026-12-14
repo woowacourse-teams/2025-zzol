@@ -39,9 +39,6 @@ public class Player {
         return new Player(name, userId, false, PlayerType.GUEST);
     }
 
-    /**
-     * 스냅샷에 담긴 상태 그대로 플레이어를 다시 만든다(ADR-0042).
-     */
     public static Player restore(PlayerState state) {
         final Player player =
                 new Player(new PlayerName(state.name()), state.userId(), state.isReady(), state.playerType());

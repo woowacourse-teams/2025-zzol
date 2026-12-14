@@ -41,9 +41,6 @@ public class ColorUsage {
         colors.put(colorIndex, false);
     }
 
-    /**
-     * 이미 정해진 색을 사용 중으로 표시한다. 스냅샷에서 복원한 플레이어의 색에 쓴다.
-     */
     public void occupy(int colorIndex) {
         validateColorIndex(colorIndex);
         colors.put(colorIndex, true);

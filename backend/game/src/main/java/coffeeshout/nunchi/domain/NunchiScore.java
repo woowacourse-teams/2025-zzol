@@ -63,10 +63,6 @@ public class NunchiScore extends MiniGameScore {
         return tier;
     }
 
-    /**
-     * 점수 값이 속한 밴드로 계층을 가린다. 스냅샷에서 복원한 점수는 값만 남아 있어 {@code NunchiScore}가
-     * 아니므로(ADR-0042), 결과 응답은 타입 대신 값으로 계층을 구한다.
-     */
     public static NunchiTier tierOf(long value) {
         if (value >= MISS_VALUE) {
             return NunchiTier.MISS;

@@ -141,8 +141,6 @@ services:
       TZ: Asia/Seoul
     volumes:
       - prod-redis-data:/data
-    # noeviction: 메모리가 차도 키를 지우지 않고 쓰기를 거부한다. 이 Valkey에는 캐시가 아니라
-    # 스트림·락·토큰처럼 지워지면 안 되는 키만 있다. 차오르는 것은 RedisMemoryUsageHigh 알림으로 먼저 안다(#1939).
     command: >
       valkey-server
       --appendonly yes

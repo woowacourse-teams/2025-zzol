@@ -54,10 +54,6 @@ public class GameSession {
         this.status = status;
     }
 
-    /**
-     * 스냅샷에 담긴 상태 그대로 세션을 다시 만든다(ADR-0042). 대기 중인 게임은 종류만 저장돼 있어
-     * {@code pendingGameFactory}로 새로 만든다. 끝난 게임은 점수와 순위만 가진 {@link CompletedGame}이 된다.
-     */
     public static GameSession restore(
             GameSessionSnapshot snapshot, Function<MiniGameType, Playable> pendingGameFactory) {
         return new GameSession(
@@ -70,11 +66,6 @@ public class GameSession {
                 snapshot.status());
     }
 
-    /**
-     * 진행 중인 게임은 스냅샷에 담지 않는다. 게임 중이면 그 게임을 대기열 맨 앞으로 되돌려, 시작하기 전
-     * 모습으로 담는다. 진행 중인 게임은 완료 목록의 마지막에 들어 있다. 호스트는 게임 중에도 바뀔 수 있어
-     * 지금 값을 담는다(ADR-0042).
-     */
     public GameSessionSnapshot toSnapshot() {
         if (status != GameSessionStatus.PLAYING) {
             return snapshotOf(status, getSelectedTypes(), completedGames);

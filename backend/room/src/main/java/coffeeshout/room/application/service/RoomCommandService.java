@@ -228,10 +228,6 @@ public class RoomCommandService {
         return saved;
     }
 
-    // 스냅샷 저장 실패가 방 처리를 막지 않게 한다. 방의 원본은 메모리이고 스냅샷은 복원용 사본이다 (ADR-0042)
-    //
-    // 한 방을 여러 스레드가 바꾼다(입장은 room:join 스트림, 준비는 room 스트림, 게임 결과는 게임 스케줄러).
-    // 스냅샷을 뜨는 순서와 쓰는 순서가 어긋나면 낡은 스냅샷이 최신 것을 덮으므로 방마다 직렬화한다
     private void saveSnapshot(Room room) {
         try {
             synchronized (room) {

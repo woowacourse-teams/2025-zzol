@@ -14,10 +14,6 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Repository;
 
-/**
- * 게임 세션 스냅샷을 Valkey에 JSON으로 둔다. 세션은 방이 삭제될 때 스냅샷도 함께 지우고, TTL은 삭제를
- * 놓쳤을 때의 대비책이다. 세션은 방과 수명이 같으므로 방의 최대 수명({@code room.removalDelay})을 TTL로 쓴다.
- */
 @Repository
 public class RedisGameSessionSnapshotStore implements GameSessionSnapshotStore {
 

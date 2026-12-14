@@ -100,7 +100,6 @@ class ColorUsageTest {
         assertThat(newColor).isEqualTo(3);
     }
 
-    // 스냅샷에서 복원한 플레이어의 색을 다시 주면 한 방에 같은 색이 둘 생긴다(ADR-0042).
     @Test
     void occupy한_색깔은_pickRandomOne이_주지_않는다() {
         // given

@@ -520,7 +520,6 @@ class RoomTest {
             });
         }
 
-        // 복원하면서 입장 절차를 다시 밟으면 확률이 균등하게 초기화된다.
         @Test
         void 게임_결과로_조정된_확률을_초기화하지_않는다() {
             // given
@@ -534,7 +533,6 @@ class RoomTest {
                     .isNotEqualTo(restored.findPlayer(게스트_꾹이).getProbability());
         }
 
-        // 진행 중인 게임은 스냅샷에 없다. 게임 중에 복원한 방은 그 게임을 다시 시작할 수 있어야 한다.
         @Test
         void 게임_중에_뜬_스냅샷은_게임을_시작하기_전_방_상태를_담는다() {
             // given
@@ -592,7 +590,7 @@ class RoomTest {
             final Room restored = Room.restore(room.toSnapshot());
             final Integer hostColor = restored.findPlayer(호스트_한스).getColorIndex();
 
-            // when: 색상은 9개라 8명이 더 들어오면 남은 색을 모두 쓴다
+            // when
             for (int i = 0; i < 8; i++) {
                 restored.joinGuest(new PlayerName("게스트" + i));
             }

@@ -365,7 +365,6 @@ class GameSessionServiceTest {
                     .containsExactly(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
         }
 
-        // 진행 중인 게임의 내부 상태는 스냅샷에 없다. 게임 중에 복원한 세션은 그 게임을 시작하기 전이어야 한다.
         @Test
         void 게임을_시작해도_스냅샷은_시작_전_상태로_남는다() {
             // given
@@ -413,7 +412,6 @@ class GameSessionServiceTest {
             assertThat(snapshotStore.find(JOIN_CODE)).isEmpty();
         }
 
-        // 게임 중에도 호스트는 승계된다. 이 변경이 빠지면 복원한 세션의 호스트가 나간 사람이라 다음 게임을 시작하지 못한다.
         @Test
         void 게임_중에_호스트가_바뀌면_스냅샷의_호스트도_바뀐다() {
             // given
@@ -445,7 +443,6 @@ class GameSessionServiceTest {
             assertThat(snapshotStore.find(JOIN_CODE).orElseThrow().status()).isEqualTo(GameSessionStatus.DONE);
         }
 
-        // 세션의 원본은 메모리다. 스냅샷을 쓰지 못해도 게임은 이어져야 한다.
         @Test
         void 스냅샷_저장에_실패해도_세션_변경은_반영된다() {
             // given

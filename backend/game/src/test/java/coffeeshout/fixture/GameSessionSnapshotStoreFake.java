@@ -7,9 +7,6 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
 
-/**
- * 메모리에 스냅샷을 두는 {@link GameSessionSnapshotStore}. Valkey 없이 세션 서비스의 저장 시점과 저장 실패를 검증할 때 쓴다.
- */
 public class GameSessionSnapshotStoreFake implements GameSessionSnapshotStore {
 
     private final Map<String, GameSessionSnapshot> snapshots = new HashMap<>();

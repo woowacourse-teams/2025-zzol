@@ -317,7 +317,6 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
                     .containsExactly(tuple("호스트", null), tuple("게스트", 7L));
         }
 
-        // 진행 중인 게임의 내부 상태는 스냅샷에 없다. 게임 중에 복원한 방은 그 게임을 시작하기 전이어야 한다.
         @Test
         void 게임_중이_되면_스냅샷은_시작_전_상태로_남는다() {
             // when
@@ -352,7 +351,6 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
             });
         }
 
-        // 삭제를 놓친 스냅샷이 Valkey에 영원히 남지 않게 한다.
         @Test
         void 스냅샷은_방의_최대_수명_뒤에_만료된다() {
             // when & then
@@ -383,7 +381,6 @@ class RoomCommandServiceTest extends RoomModuleServiceTest {
             assertThat(restored.toSnapshot()).isEqualTo(original.toSnapshot());
         }
 
-        // 게임 중에도 플레이어는 나가고 호스트는 승계된다. 이 변경이 빠지면 복원한 방에 나간 사람이 남는다.
         @Test
         void 게임_중에_플레이어가_나가면_스냅샷의_명단에서도_빠진다() {
             // given

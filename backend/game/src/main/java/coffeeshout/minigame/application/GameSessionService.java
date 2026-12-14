@@ -136,12 +136,9 @@ public class GameSessionService {
         deleteSnapshot(joinCode);
     }
 
-    // 스냅샷 저장 실패가 세션 처리를 막지 않게 한다. 세션의 원본은 메모리이고 스냅샷은 복원용 사본이다 (ADR-0042)
     private GameSession save(GameSession session) {
         final GameSession saved = gameSessionRepository.save(session);
         try {
-            // 한 세션을 여러 스레드가 바꾼다(호스트 승계는 room 스트림, 시작은 minigame 스트림, 종료는 게임 스케줄러).
-            // 스냅샷을 뜨는 순서와 쓰는 순서가 어긋나면 낡은 스냅샷이 최신 것을 덮으므로 세션마다 직렬화한다
             synchronized (session) {
                 gameSessionSnapshotStore.save(session.toSnapshot());
             }

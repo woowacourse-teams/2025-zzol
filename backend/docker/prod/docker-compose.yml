@@ -146,7 +146,7 @@ services:
       --appendonly yes
       --appendfsync everysec
       --maxmemory 1536mb
-      --maxmemory-policy allkeys-lru
+      --maxmemory-policy noeviction
     networks:
       - prod-network
     healthcheck:

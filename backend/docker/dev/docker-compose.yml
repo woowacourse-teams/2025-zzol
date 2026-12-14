@@ -129,7 +129,11 @@ services:
       TZ: Asia/Seoul
     volumes:
       - dev-redis-data:/data
-    command: valkey-server --appendonly yes
+    command: >
+      valkey-server
+      --appendonly yes
+      --maxmemory 384mb
+      --maxmemory-policy noeviction
     networks:
       - dev-network
     # 자원 제한 (Dev Redis)

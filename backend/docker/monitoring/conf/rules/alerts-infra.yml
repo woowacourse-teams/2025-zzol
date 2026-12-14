@@ -57,3 +57,31 @@ groups:
         annotations:
           summary: "Alloy 컴포넌트 unhealthy ({{ $labels.env }})"
           description: "{{ $labels.env }} Alloy에 unhealthy 컴포넌트가 10분 이상 존재합니다. prod(prod) 또는 dev(dev)에서 잘못된 모듈을 pull했을 가능성 — last-good config로 동작 중일 수 있습니다."
+
+  - name: infra-valkey-memory
+    rules:
+      - alert: RedisMemoryUsageHigh
+        expr: |
+          redis_memory_used_bytes{job="redis-exporter"}
+          / (redis_memory_max_bytes{job="redis-exporter"} > 0)
+          > 0.75
+        for: 5m
+        labels:
+          severity: warning
+          incident_group: "valkey-memory-{{ $labels.instance }}"
+        annotations:
+          summary: "Valkey 메모리 사용률 > 75% ({{ $labels.instance }})"
+          description: "{{ $labels.instance }} 메모리 사용률이 {{ $value | humanizePercentage }}입니다. maxmemory에 닿으면 쓰기 명령이 실패합니다. 큰 키와 TTL 없는 키를 확인하세요."
+
+      - alert: RedisMemoryUsageCritical
+        expr: |
+          redis_memory_used_bytes{job="redis-exporter"}
+          / (redis_memory_max_bytes{job="redis-exporter"} > 0)
+          > 0.9
+        for: 2m
+        labels:
+          severity: critical
+          incident_group: "valkey-memory-{{ $labels.instance }}"
+        annotations:
+          summary: "Valkey 메모리 사용률 > 90% ({{ $labels.instance }})"
+          description: "{{ $labels.instance }} 메모리 사용률이 {{ $value | humanizePercentage }}입니다. 곧 쓰기 명령이 OOM 오류로 실패해 방 생성과 게임 진행이 멈춥니다."

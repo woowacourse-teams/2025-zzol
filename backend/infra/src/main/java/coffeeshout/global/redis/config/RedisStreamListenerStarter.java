@@ -55,8 +55,7 @@ public class RedisStreamListenerStarter {
     // 스트림별 소비 카운터. 리스너를 만든 스트림에만 생기므로 이 맵의 키 집합이 곧
     // RedisStreamConsumptionStalled 룰의 대상이다(#1744).
     private final Map<String, Counter> consumedCounters = new ConcurrentHashMap<>();
-    private final Map<String, RecentEventIds> recentEventIds = new ConcurrentHashMap<>();
-    private final Map<String, Counter> duplicatedCounters = new ConcurrentHashMap<>();
+    private final ReceivedEventIdRegistry receivedEventIdRegistry;
 
     public RedisStreamListenerStarter(
             RedisStreamProperties properties,
@@ -77,6 +76,7 @@ public class RedisStreamListenerStarter {
         this.applicationContext = applicationContext;
         this.containerRegistry = containerRegistry;
         this.meterRegistry = meterRegistry;
+        this.receivedEventIdRegistry = new ReceivedEventIdRegistry(properties, meterRegistry);
     }
 
     @PostConstruct
@@ -104,7 +104,7 @@ public class RedisStreamListenerStarter {
             // 소비 경로 없는 스트림에 시계열이 생기고, 정지 룰이 그 스트림에서 영구 발화한다.
             // 0으로 미리 노출하는 이유는 Prometheus rate()가 시계열의 첫 샘플을 증가로 세지 않아서다.
             consumedCounters.computeIfAbsent(streamKey, this::registerConsumedCounter);
-            duplicatedCounters.computeIfAbsent(streamKey, this::registerDuplicatedCounter);
+            receivedEventIdRegistry.register(streamKey);
 
             // start/await 이전에 등록한다 — await 실패로 기동이 중단돼도
             // 이미 start된 컨테이너가 레지스트리의 @PreDestroy stop 대상에 포함된다
@@ -201,13 +201,12 @@ public class RedisStreamListenerStarter {
         }
         try {
             final BaseEvent event = redisObjectMapper.readValue(payload, BaseEvent.class);
-            if (!rememberEventId(message.getStream(), event)) {
+            if (!receivedEventIdRegistry.receive(message.getStream(), event)) {
                 log.warn(
                         "이미 받은 이벤트라 건너뜁니다: stream={}, recordId={}, eventId={}",
                         message.getStream(),
                         message.getId(),
                         event.eventId());
-                countDuplicated(message.getStream());
                 return;
             }
             streamTracePropagator.runInConsumerScope(
@@ -219,32 +218,6 @@ public class RedisStreamListenerStarter {
             // 재던지면 구독이 cancel될 수 있으므로 로깅만 한다 (컨슈머 그룹 미사용 — 재전달 이득 없음)
             log.error("예외가 발생했습니다.", e);
         }
-    }
-
-    private boolean rememberEventId(String streamKey, BaseEvent event) {
-        if (event.eventId() == null) {
-            return true;
-        }
-        return recentEventIds
-                .computeIfAbsent(streamKey, key -> new RecentEventIds(properties.maxLength(key)))
-                .add(event.eventId());
-    }
-
-    private void countDuplicated(String streamKey) {
-        try {
-            duplicatedCounters
-                    .computeIfAbsent(streamKey, this::registerDuplicatedCounter)
-                    .increment();
-        } catch (Exception e) {
-            log.warn("Redis Stream 중복 카운터 기록 실패: stream={}", streamKey, e);
-        }
-    }
-
-    private Counter registerDuplicatedCounter(String streamKey) {
-        return Counter.builder("redis.stream.duplicated")
-                .description("이미 받은 eventId라 건너뛴 Redis Stream 메시지 수")
-                .tag("stream", streamKey)
-                .register(meterRegistry);
     }
 
     private void countConsumed(String streamKey) {

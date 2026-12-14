@@ -5,11 +5,11 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-class RecentEventIds {
+class ReceivedEventIds {
 
     private final Set<String> eventIds;
 
-    RecentEventIds(int capacity) {
+    ReceivedEventIds(int capacity) {
         this.eventIds = Collections.newSetFromMap(new LinkedHashMap<>() {
             @Override
             protected boolean removeEldestEntry(Map.Entry<String, Boolean> eldest) {

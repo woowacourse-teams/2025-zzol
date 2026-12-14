@@ -357,7 +357,6 @@ class RedisStreamListenerStarterTest {
     @Nested
     class 메시지를_수신할_때 {
 
-        // 스트림마다 최근 eventId를 max-length개까지 기억한다. 메시지를 받지 않는 테스트도 있어 lenient로 둔다.
         @BeforeEach
         void stubMaxLength() {
             lenient().when(properties.maxLength(any())).thenReturn(100);
@@ -457,8 +456,6 @@ class RedisStreamListenerStarterTest {
             assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(2.0);
         }
 
-        // Lettuce는 재연결하면 응답을 받지 못한 XADD를 다시 보낸다. 그러면 레코드 ID만 다르고
-        // eventId가 같은 레코드가 스트림에 둘 생긴다(#1938).
         @Test
         void 같은_eventId의_레코드를_두_번_받으면_한_번만_위임한다() throws JsonProcessingException {
             // given
@@ -486,7 +483,6 @@ class RedisStreamListenerStarterTest {
             verify(eventDispatcher, times(2)).handle(eq(STREAM_KEY), any());
         }
 
-        // 같은 eventId라도 스트림이 다르면 다른 레코드다. 기억은 스트림별로 따로 한다.
         @Test
         void 같은_eventId가_다른_스트림으로_오면_각각_위임한다() throws JsonProcessingException {
             // given
@@ -520,7 +516,6 @@ class RedisStreamListenerStarterTest {
             verify(eventDispatcher, times(3)).handle(eq(STREAM_KEY), any());
         }
 
-        // 처리 전에 기억하므로 실패한 이벤트도 다시 실행하지 않는다. 실패한 이벤트를 재전달하지 않는 기존 동작과 같다.
         @Test
         void 처리에_실패한_이벤트가_같은_eventId로_다시_와도_위임하지_않는다() throws JsonProcessingException {
             // given
@@ -536,7 +531,6 @@ class RedisStreamListenerStarterTest {
             verify(eventDispatcher, times(1)).handle(eq(STREAM_KEY), any());
         }
 
-        // eventId가 없으면 같은 이벤트인지 가릴 수 없다. 버리는 것보다 실행하는 쪽을 택한다.
         @Test
         void eventId가_없는_이벤트는_중복으로_보지_않는다() throws JsonProcessingException {
             // given
@@ -551,7 +545,6 @@ class RedisStreamListenerStarterTest {
             verify(eventDispatcher, times(2)).handle(eq(STREAM_KEY), any());
         }
 
-        // 중복 수신이 운영에서 실제로 얼마나 일어나는지 보려고 센다.
         @Test
         void 중복으로_건너뛴_레코드는_중복_카운터에_집계한다() throws JsonProcessingException {
             // given
@@ -562,7 +555,7 @@ class RedisStreamListenerStarterTest {
             starter.onMessage(메시지(payload));
             starter.onMessage(메시지(payload));
 
-            // then: 중복도 Redis에서 꺼내 온 것이라 소비 카운터에는 둘 다 잡힌다
+            // then
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(중복_카운터(STREAM_KEY).count()).isEqualTo(1.0);
                 softly.assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(2.0);

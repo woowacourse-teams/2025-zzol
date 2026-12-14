@@ -55,8 +55,6 @@ public class RedisStreamListenerStarter {
     // 스트림별 소비 카운터. 리스너를 만든 스트림에만 생기므로 이 맵의 키 집합이 곧
     // RedisStreamConsumptionStalled 룰의 대상이다(#1744).
     private final Map<String, Counter> consumedCounters = new ConcurrentHashMap<>();
-    // 스트림별로 최근에 받은 eventId. 같은 이벤트가 레코드 둘로 들어와도 한 번만 실행하려고 둔다(#1938).
-    // 인스턴스마다 모든 이벤트를 한 번씩 적용해야 하므로 Redis가 아니라 인스턴스 메모리에 둔다.
     private final Map<String, RecentEventIds> recentEventIds = new ConcurrentHashMap<>();
     private final Map<String, Counter> duplicatedCounters = new ConcurrentHashMap<>();
 
@@ -223,11 +221,6 @@ public class RedisStreamListenerStarter {
         }
     }
 
-    // 발행 쪽 Lettuce는 재연결하면 응답을 받지 못한 XADD를 다시 보내고, Outbox도 같은 이벤트를 다시 발행할 수 있다.
-    // 둘 다 레코드 ID는 다르고 eventId는 같은 레코드를 만든다. 기억하는 개수는 그 스트림의 max-length다.
-    // 스트림에 남아 있을 수 있는 범위 안에서 들어온 중복을 걸러낸다.
-    //
-    // 반환값은 처음 받은 eventId인지다. eventId가 없는 이벤트는 가릴 수 없으므로 처음 받은 것으로 본다.
     private boolean rememberEventId(String streamKey, BaseEvent event) {
         if (event.eventId() == null) {
             return true;

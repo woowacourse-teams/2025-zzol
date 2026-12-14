@@ -198,7 +198,6 @@ class EventDispatcherTest {
             assertThat(consumer.received).isEmpty();
         }
 
-        // 소유를 먼저 반납하면 방 삭제 이벤트의 Consumer가 GameSession을 정리하지 못한다.
         @Test
         void 방을_닫는_이벤트는_Consumer가_끝난_뒤에_소유를_반납한다() {
             // given
@@ -225,7 +224,6 @@ class EventDispatcherTest {
             });
         }
 
-        // 반납이 Consumer의 성공에 묶이면, 정리에 실패한 방의 임대를 계속 연장하게 된다.
         @Test
         void 방을_닫는_이벤트의_Consumer가_실패해도_소유를_반납한다() {
             // given

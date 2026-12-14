@@ -72,8 +72,6 @@ redis:
         listener-enabled: false
         max-length: 10000
 
-# 방 소유 임대 (ADR-0041). 소유 인스턴스가 죽으면 lease-ttl 뒤에 임대가 만료된다.
-# renew-interval은 연장이 두 번 실패해도 임대가 유지되도록 lease-ttl의 1/3로 둔다.
 room-ownership:
   lease-ttl: 30s
   renew-interval: 10s

@@ -89,9 +89,6 @@ public class RoomService {
         return new RoomCreateResult(room, token);
     }
 
-    // 방의 원본은 이 인스턴스의 메모리다. DB 기록을 먼저 남기고, 그다음에 소유를 잡고 메모리에 방을 만든다.
-    // DB 저장이 실패하면 메모리에 방이 생기지 않는다. 생성 이벤트를 발행하지 못하면 방 삭제 예약과
-    // GameSession 생성이 일어나지 않으므로 메모리의 방과 소유를 되돌린다 (ADR-0041)
     private Room doCreateRoom(String resolvedName, Long userId) {
         final JoinCode joinCode = joinCodeGenerator.generate();
         saveRoomEntity(joinCode.getValue());
@@ -114,7 +111,6 @@ public class RoomService {
         return room;
     }
 
-    // joinCode는 생성기가 Valkey에 선점해 두므로 다른 인스턴스가 같은 방을 소유하고 있을 수 없다
     private void claimOwnership(JoinCode joinCode) {
         if (!roomOwnership.claim(joinCode.getValue())) {
             throw new SystemException(
@@ -140,8 +136,6 @@ public class RoomService {
     }
 
     private CompletableFuture<Room> doEnterRoomAsync(String joinCode, String resolvedName, Long userId) {
-        // 이 인스턴스가 소유하지 않은 방의 입장 이벤트는 처리되지 않는다(ADR-0041).
-        // 발행해 두고 타임아웃까지 기다리지 않도록, 이 인스턴스에 방이 없으면 바로 실패시킨다
         try {
             roomQueryService.getByJoinCode(new JoinCode(joinCode));
         } catch (RuntimeException e) {
@@ -252,7 +246,6 @@ public class RoomService {
         }
     }
 
-    // 방은 생성 요청을 받은 인스턴스가 이미 만들었고, 이 이벤트는 그 인스턴스만 받는다 (ADR-0041)
     public void scheduleRoomRemoval(RoomLifecycleEvent.Created event) {
         log.info("JoinCode[{}] 방 생성 이벤트 처리 - 호스트 이름: {}", event.joinCode(), event.hostName());
 

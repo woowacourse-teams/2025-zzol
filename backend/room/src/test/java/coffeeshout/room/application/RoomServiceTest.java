@@ -103,7 +103,6 @@ class RoomServiceTest extends RoomModuleServiceTest {
     @Nested
     class 방_입장 {
 
-        // 소유하지 않은 방의 입장 이벤트는 처리되지 않는다(ADR-0041). 발행하고 기다리면 타임아웃까지 응답이 없다.
         @Test
         void 이_인스턴스에_없는_방에_입장하면_기다리지_않고_바로_실패한다() {
             // when

@@ -98,8 +98,6 @@ public class DelayedRoomRemovalService {
         }
     }
 
-    // 방 소유는 삭제 이벤트를 처리한 뒤에 반납된다. 이벤트를 발행하지 못하면 반납할 계기가 없어
-    // 임대를 계속 연장하게 되므로 여기서 바로 반납한다 (ADR-0041)
     private void publishRemoved(JoinCode joinCode) {
         try {
             streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));

@@ -192,7 +192,6 @@ class DelayedRoomRemovalServiceTest {
             verifyNoInteractions(streamPublisher);
         }
 
-        // 소유는 삭제 이벤트를 처리한 뒤에 반납된다(EventDispatcher). 여기서 먼저 반납하면 그 이벤트를 건너뛴다.
         @Test
         @SuppressWarnings("unchecked")
         void 이벤트를_발행하면_소유를_직접_반납하지_않는다() {
@@ -208,7 +207,6 @@ class DelayedRoomRemovalServiceTest {
             verifyNoInteractions(roomOwnership);
         }
 
-        // 이벤트가 나가지 않으면 반납할 계기가 없어 임대를 계속 연장한다.
         @Test
         @SuppressWarnings("unchecked")
         void 이벤트_발행에_실패하면_소유를_바로_반납한다() {

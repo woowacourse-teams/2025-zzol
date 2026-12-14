@@ -96,8 +96,6 @@ room:
   qr:
     prefix: https://coffee-shout.com/join/
 
-# 테스트에서는 @Scheduled가 돌지 않아 임대를 연장하지 않는다. 테스트 하나가 끝나기 전에 임대가 만료되지 않게 길게 둔다.
-# 이 파일은 application-test-base.yml 을 import 하지 않으므로 여기에도 따로 둔다.
 room-ownership:
   lease-ttl: 10m
   renew-interval: 10s
@@ -118,7 +116,6 @@ websocket:
     max-length: 100
     stream-ttl-seconds: 3600
     dedup-ttl-seconds: 1
-
 
 admin:
   auth:

@@ -31,7 +31,6 @@ class RoomCreateConsumerTest extends StreamMockedServiceTest {
         joinCode = joinCodeGenerator.generate();
     }
 
-    // 방은 생성 요청을 받은 인스턴스가 직접 만든다. 이벤트를 받아 방을 만들던 복제 경로는 없다(ADR-0041).
     @Test
     void 방_생성_이벤트를_처리해도_방을_만들지_않는다() {
         // given

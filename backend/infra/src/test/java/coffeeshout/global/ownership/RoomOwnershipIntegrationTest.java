@@ -12,10 +12,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
-/**
- * 방 소유 임대가 실제 Valkey에서 인스턴스 하나에만 잡히는지 검증한다(ADR-0041).
- * 인스턴스마다 RoomOwnership이 하나이므로, 객체 둘을 만들어 인스턴스 둘을 흉내 낸다.
- */
 class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
     private static final Duration LEASE_TTL = Duration.ofSeconds(30);
@@ -98,7 +94,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
         @Test
         void 다른_인스턴스가_이어받은_임대는_지우지_않는다() {
-            // given: 내 임대가 만료된 뒤 다른 인스턴스가 이어받았다
+            // given
             mine.claim(joinCode);
             임대가_만료된다();
             others.claim(joinCode);
@@ -116,7 +112,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
         @Test
         void 소유한_방의_임대_만료_시간을_다시_채운다() {
-            // given: 임대가 곧 만료된다
+            // given
             mine.claim(joinCode);
             stringRedisTemplate.expire(임대_키(), Duration.ofSeconds(1));
 

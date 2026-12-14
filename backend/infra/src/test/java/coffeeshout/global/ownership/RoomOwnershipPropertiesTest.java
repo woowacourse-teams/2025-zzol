@@ -14,7 +14,6 @@ class RoomOwnershipPropertiesTest {
                 .doesNotThrowAnyException();
     }
 
-    // 연장이 오기 전에 임대가 만료되면 소유 인스턴스가 살아 있어도 임대가 끊긴다.
     @Test
     void 연장_주기가_임대_만료_시간_이상이면_만들_수_없다() {
         assertThatThrownBy(() -> new RoomOwnershipProperties(Duration.ofSeconds(30), Duration.ofSeconds(30)))

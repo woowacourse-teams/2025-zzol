@@ -70,7 +70,6 @@ class RoomWebSocketControllerTest extends WebSocketIntegrationTestSupport {
         testRoom = RoomFixture.호스트_꾹이(joinCode);
         host = testRoom.getHost();
 
-        // MemoryRepository에 저장하고, 스트림 이벤트가 처리되도록 소유를 잡는다(ADR-0041)
         roomRepository.save(testRoom);
         roomOwnership.claim(joinCode.getValue());
 

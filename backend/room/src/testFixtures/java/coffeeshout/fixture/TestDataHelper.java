@@ -59,8 +59,6 @@ public class TestDataHelper {
         return saveOwnedRoom(room);
     }
 
-    // 프로덕션에서는 방을 만든 인스턴스가 소유를 잡는다(RoomService). 소유하지 않은 방의 스트림 이벤트는
-    // 건너뛰므로(ADR-0041), 저장소에 방을 직접 넣는 픽스처도 소유를 함께 잡아야 이벤트가 처리된다.
     private Room saveOwnedRoom(Room room) {
         roomOwnership.claim(room.getJoinCode().getValue());
         return roomRepository.save(room);

@@ -25,10 +25,6 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
-/**
- * 방 생성이 중간에 실패하면 이 인스턴스의 메모리에 방이 남지 않는지 검증한다(#1940).
- * 메모리에 방만 남으면 삭제 예약이 걸리지 않아 그 방은 지워지지 않는다.
- */
 class RoomServiceCreateFailureTest extends RoomModuleServiceTest {
 
     private static final JoinCode JOIN_CODE = new JoinCode("ABCD");

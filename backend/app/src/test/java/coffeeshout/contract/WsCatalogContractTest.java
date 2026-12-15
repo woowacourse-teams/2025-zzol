@@ -10,7 +10,6 @@ import coffeeshout.websocket.docs.WsTopic;
 import com.fasterxml.jackson.core.util.DefaultIndenter;
 import com.fasterxml.jackson.core.util.DefaultPrettyPrinter;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import io.swagger.v3.core.util.Json;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
@@ -110,7 +109,7 @@ class WsCatalogContractTest extends IntegrationTestSupport {
         Files.createDirectories(FE_GENERATED);
         Files.writeString(FE_TYPES, WsContractTsEmitter.emit(catalog));
         Files.writeString(
-                FE_OPENAPI, serialize(Json.mapper(), WsOpenApiEmitter.emit(catalog, catalogBuilder.schemaClasses())));
+                FE_OPENAPI, WsOpenApiEmitter.toJson(WsOpenApiEmitter.emit(catalog, catalogBuilder.schemaClasses())));
     }
 
     /**

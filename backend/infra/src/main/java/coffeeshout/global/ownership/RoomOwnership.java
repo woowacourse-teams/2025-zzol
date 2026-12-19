@@ -70,7 +70,7 @@ public class RoomOwnership {
         stringRedisTemplate.execute(RELEASE_SCRIPT, List.of(key(joinCode)), instanceId);
     }
 
-    @Scheduled(fixedDelayString = "${room-ownership.renew-interval}")
+    @Scheduled(fixedDelayString = "${room-ownership.renew-interval}", scheduler = "roomOwnershipScheduler")
     public void renewLeases() {
         final String leaseTtlMillis = String.valueOf(properties.leaseTtl().toMillis());
         for (String joinCode : ownedJoinCodes) {

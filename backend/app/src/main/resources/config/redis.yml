@@ -73,8 +73,8 @@ redis:
         max-length: 10000
 
 room-ownership:
-  lease-ttl: 30s
-  renew-interval: 10s
+  lease-ttl: 10s
+  renew-interval: 3s
 
 redisson:
   enabled: true

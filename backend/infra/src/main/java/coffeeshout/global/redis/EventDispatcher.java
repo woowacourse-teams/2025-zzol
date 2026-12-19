@@ -1,6 +1,7 @@
 package coffeeshout.global.redis;
 
 import coffeeshout.global.metric.RedisStreamLatencyMetricService;
+import coffeeshout.global.ownership.RoomAdopter;
 import coffeeshout.global.ownership.RoomOwnership;
 import java.util.List;
 import java.util.function.Consumer;
@@ -19,6 +20,7 @@ public class EventDispatcher {
     private final ApplicationContext applicationContext;
     private final RedisStreamLatencyMetricService latencyMetricService;
     private final RoomOwnership roomOwnership;
+    private final ObjectProvider<RoomAdopter> roomAdopter;
 
     // 동일 이벤트 타입의 Consumer 전체에 팬아웃한다 (ADR-0025 결정 6 — 예: RoomLifecycleEvent.Created를
     // RoomCreateConsumer와 GameSessionInitConsumer가 함께 처리). 한 Consumer의 실패가
@@ -26,7 +28,7 @@ public class EventDispatcher {
     public void handle(String streamKey, BaseEvent event) {
         recordLatency(streamKey, event);
 
-        if (event instanceof RoomScopedEvent roomEvent && !roomOwnership.owns(roomEvent.joinCode())) {
+        if (event instanceof RoomScopedEvent roomEvent && !ownsOrAdopts(roomEvent)) {
             log.debug(
                     "소유하지 않은 방의 이벤트를 건너뜁니다: eventType={}, joinCode={}", EventTypeName.of(event), roomEvent.joinCode());
             return;
@@ -48,6 +50,26 @@ public class EventDispatcher {
             }
         }
         releaseIfRoomClosed(event);
+    }
+
+    private boolean ownsOrAdopts(RoomScopedEvent event) {
+        final String joinCode = event.joinCode();
+        if (roomOwnership.owns(joinCode)) {
+            return true;
+        }
+        if (event.closesRoom()) {
+            roomOwnership.forgetOwnedElsewhere(joinCode);
+            return false;
+        }
+        if (roomOwnership.hasLiveOwner(joinCode)) {
+            return false;
+        }
+        try {
+            roomAdopter.ifAvailable(adopter -> adopter.adopt(joinCode));
+        } catch (RuntimeException e) {
+            log.warn("소유 인스턴스가 없는 방을 이어받지 못했습니다: joinCode={}", joinCode, e);
+        }
+        return roomOwnership.owns(joinCode);
     }
 
     private void releaseIfRoomClosed(BaseEvent event) {

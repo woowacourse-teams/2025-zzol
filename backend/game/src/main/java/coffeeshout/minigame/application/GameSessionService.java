@@ -68,7 +68,10 @@ public class GameSessionService {
      * 세션 유무가 불확실할 때 사용하는 조회.
      */
     public Optional<GameSession> findSession(JoinCode joinCode) {
-        return gameSessionRepository.findByJoinCode(joinCode).or(() -> restoreIfOwned(joinCode));
+        return gameSessionRepository
+                .findByJoinCode(joinCode)
+                .or(() -> restoreIfOwned(joinCode))
+                .or(() -> viewOwnedElsewhere(joinCode));
     }
 
     /**
@@ -146,6 +149,16 @@ public class GameSessionService {
 
     public void discardSession(JoinCode joinCode) {
         gameSessionRepository.deleteByJoinCode(joinCode);
+    }
+
+    private Optional<GameSession> viewOwnedElsewhere(JoinCode joinCode) {
+        if (roomOwnership.owns(joinCode.getValue())) {
+            return Optional.empty();
+        }
+        return gameSessionSnapshotStore
+                .find(joinCode)
+                .map(snapshot -> GameSession.restore(
+                        snapshot, type -> miniGameFactoryMap.get(type).create(joinCode.getValue())));
     }
 
     private synchronized Optional<GameSession> restoreIfOwned(JoinCode joinCode) {

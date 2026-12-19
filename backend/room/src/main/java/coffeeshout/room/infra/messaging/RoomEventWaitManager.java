@@ -30,6 +30,10 @@ public class RoomEventWaitManager {
         return future;
     }
 
+    public boolean isWaiting(String eventId) {
+        return pendingEvents.containsKey(eventId);
+    }
+
     @SuppressWarnings("unchecked")
     public <T> void notifySuccess(String eventId, T result) {
         final CompletableFuture<T> future = (CompletableFuture<T>) pendingEvents.get(eventId);

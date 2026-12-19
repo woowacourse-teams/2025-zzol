@@ -12,10 +12,12 @@ import coffeeshout.room.config.RouletteProperties;
 import coffeeshout.room.domain.QrCode;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomState;
+import coffeeshout.room.domain.event.AdjustmentWeightUpdateEvent;
 import coffeeshout.room.domain.event.PlayerListUpdateEvent;
 import coffeeshout.room.domain.event.PlayerReadyEvent;
 import coffeeshout.room.domain.event.QrCodeStatusEvent;
 import coffeeshout.room.domain.event.RoomJoinEvent;
+import coffeeshout.room.domain.event.RoomJoinResultEvent;
 import coffeeshout.room.domain.event.RouletteShowEvent;
 import coffeeshout.room.domain.event.RouletteShownEvent;
 import coffeeshout.room.domain.event.RouletteSpinEvent;
@@ -184,7 +186,15 @@ public class RoomService {
     }
 
     public void updateAdjustmentWeight(String joinCode, String hostName, double adjustmentWeight) {
-        roomCommandService.updateAdjustmentWeight(new JoinCode(joinCode), new PlayerName(hostName), adjustmentWeight);
+        final JoinCode code = new JoinCode(joinCode);
+        final Room room = roomQueryService.getByJoinCode(code);
+        if (roomOwnership.owns(joinCode)) {
+            roomCommandService.updateAdjustmentWeight(code, new PlayerName(hostName), adjustmentWeight);
+            return;
+        }
+        room.updateAdjustmentWeight(new PlayerName(hostName), adjustmentWeight);
+        streamPublisher.publish(
+                RoomStreamKey.BROADCAST, new AdjustmentWeightUpdateEvent(joinCode, hostName, adjustmentWeight));
     }
 
     public boolean isReadyState(String joinCode) {
@@ -259,9 +269,10 @@ public class RoomService {
             final Room room = roomCommandService.joinGuest(
                     new JoinCode(event.joinCode()), new PlayerName(event.guestName()), event.userId());
 
-            roomEventWaitManager.notifySuccess(event.eventId(), room);
+            streamPublisher.publish(
+                    RoomStreamKey.BROADCAST, RoomJoinResultEvent.success(event.eventId(), room.toSnapshot()));
         } catch (Exception e) {
-            roomEventWaitManager.notifyFailure(event.eventId(), e);
+            streamPublisher.publish(RoomStreamKey.BROADCAST, RoomJoinResultEvent.failure(event.eventId(), e));
             throw e;
         }
     }

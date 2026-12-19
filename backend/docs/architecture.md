@@ -97,7 +97,7 @@ L0  순수      :common                                     ← Spring 무관
 | `nickname/`   | ProfanityChecker, WordPicker, 닉네임 제출·검열 이벤트                |
 | `outbox/`     | OutboxSavedEvent, OutboxStatus                            |
 | `persistence/` | LikePattern                                              |
-| `redis/`      | BaseEvent, WorkQueueEvent, StreamKey 인터페이스                 |
+| `redis/`      | BaseEvent, RoomScopedEvent, WorkQueueEvent, StreamKey 인터페이스 |
 
 `:infra` 모듈이 담는 것:
 
@@ -109,6 +109,7 @@ L0  순수      :common                                     ← Spring 무관
 | `metric/`    | HTTP·Redis Stream Micrometer 메트릭 수집             |
 | `outbox/`    | Transactional Outbox (이벤트 유실 방지)                |
 | `lock/`      | Redisson 기반 분산 락                                |
+| `ownership/` | 방 소유 임대 (ADR-0041)                             |
 | `health/`    | Spring Actuator 헬스 인디케이터                        |
 | `trace/`     | 관측에 프로파일 태그를 붙이는 ProfileObservationFilter        |
 

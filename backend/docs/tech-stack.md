@@ -44,6 +44,7 @@
       │
       ▼
 [EventDispatcher.handle(streamKey, BaseEvent)]
+  방에 속한 이벤트(RoomScopedEvent)는 그 방을 소유한 인스턴스만 처리하고, 나머지 인스턴스는 건너뛴다 (ADR-0041)
   ResolvableType으로 Consumer<이벤트타입> 빈을 모두 조회해 순서대로 팬아웃 실행
   한 Consumer의 실패가 나머지 Consumer의 수신을 막지 않는다
       │

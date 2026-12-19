@@ -180,6 +180,10 @@ user:
     encryption-key: "test-email-encryption-key-must-be-at-least-32-chars"
     hmac-key: "test-email-hmac-key-must-be-at-least-32-chars"
 
+room-ownership:
+  lease-ttl: 10m
+  renew-interval: 10s
+
 outbox:
   relay:
     delay: 500

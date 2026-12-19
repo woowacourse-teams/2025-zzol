@@ -1,6 +1,6 @@
 package coffeeshout.nunchi.domain.event;
 
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,7 +11,7 @@ import java.util.UUID;
  * 라우팅된다({@code EventDispatcher}가 concrete 타입으로 {@code Consumer<NunchiCommandEvent>}를 찾음).
  */
 public record NunchiCommandEvent(String eventId, String joinCode, String playerName, Instant timestamp)
-        implements BaseEvent {
+        implements RoomScopedEvent {
 
     public static NunchiCommandEvent of(String joinCode, String playerName) {
         return new NunchiCommandEvent(UUID.randomUUID().toString(), joinCode, playerName, Instant.now());

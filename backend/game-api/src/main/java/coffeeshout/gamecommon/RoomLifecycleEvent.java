@@ -1,6 +1,6 @@
 package coffeeshout.gamecommon;
 
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -12,11 +12,8 @@ import java.util.UUID;
  * <p>닫힌 패밀리를 sealed로 표현해 통지 종류(생성·삭제·호스트 승계)를 타입으로 묶는다. 각 이벤트는
  * 호스트 검증이 이름 기준이므로(결정 2) {@code userId} 없이 이름만 싣는다.
  */
-public sealed interface RoomLifecycleEvent extends BaseEvent {
+public sealed interface RoomLifecycleEvent extends RoomScopedEvent {
 
-    /**
-     * 방이 생성됐음을 통지한다. {@code :room}(방 등록)과 {@code :game}(GameSession 사전 생성)이 함께 소비한다.
-     */
     record Created(String eventId, Instant timestamp, String hostName, String joinCode) implements RoomLifecycleEvent {
 
         public Created(String hostName, String joinCode) {
@@ -32,6 +29,11 @@ public sealed interface RoomLifecycleEvent extends BaseEvent {
 
         public Removed(String joinCode) {
             this(UUID.randomUUID().toString(), Instant.now(), joinCode);
+        }
+
+        @Override
+        public boolean closesRoom() {
+            return true;
         }
     }
 

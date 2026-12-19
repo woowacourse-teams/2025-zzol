@@ -72,6 +72,10 @@ redis:
         listener-enabled: false
         max-length: 10000
 
+room-ownership:
+  lease-ttl: 10s
+  renew-interval: 3s
+
 redisson:
   enabled: true
   timeout: 1000

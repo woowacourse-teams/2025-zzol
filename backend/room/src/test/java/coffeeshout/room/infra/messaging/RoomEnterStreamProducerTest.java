@@ -6,6 +6,7 @@ import static org.awaitility.Awaitility.await;
 import coffeeshout.RoomModuleIntegrationTest;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.event.RoomJoinEvent;
@@ -23,6 +24,9 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
     RoomRepository roomRepository;
 
     @Autowired
+    RoomOwnership roomOwnership;
+
+    @Autowired
     StreamPublisher streamPublisher;
 
     private String joinCode;
@@ -32,6 +36,7 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
         final Room testRoom = RoomFixture.호스트_꾹이();
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
+        roomOwnership.claim(joinCode);
     }
 
     @Nested

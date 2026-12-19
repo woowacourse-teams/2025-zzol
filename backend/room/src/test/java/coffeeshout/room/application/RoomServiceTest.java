@@ -101,6 +101,22 @@ class RoomServiceTest extends RoomModuleServiceTest {
     }
 
     @Nested
+    class 방_입장 {
+
+        @Test
+        void 이_인스턴스에_없는_방에_입장하면_기다리지_않고_바로_실패한다() {
+            // when
+            final CompletableFuture<RoomEnterResult> future = roomService.enterRoomAsync("ZZZZ", "게스트");
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(future).isCompletedExceptionally();
+                then(roomEventWaitManager).should(never()).registerWait(anyString());
+            });
+        }
+    }
+
+    @Nested
     class 방_입장_시_RST {
 
         @Test

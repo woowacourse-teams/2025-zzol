@@ -15,6 +15,7 @@ import coffeeshout.websocket.StompSessionManager;
 import coffeeshout.websocket.SubscriptionInfoService;
 import coffeeshout.websocket.metric.WebSocketMetricService;
 import coffeeshout.websocket.ratelimit.WebSocketRateLimiter;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -98,6 +99,19 @@ class SessionDisconnectEventListenerTest {
 
             verifyNoInteractions(streamPublisher);
         }
+
+        @Test
+        void 방을_다른_인스턴스로_넘기며_끊은_세션은_퇴장으로_처리하지_않는다() {
+            sessionManager.registerPlayerSession(joinCode, playerName, sessionId);
+            SessionDisconnectEvent event = createSessionDisconnectEvent(sessionId, CloseStatus.SERVICE_RESTARTED);
+
+            listener.handleSessionDisconnectEvent(event);
+
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(sessionManager.hasPlayerKey(sessionId)).isFalse();
+                softly.check(() -> verifyNoInteractions(streamPublisher));
+            });
+        }
     }
 
     @Nested
@@ -142,7 +156,11 @@ class SessionDisconnectEventListenerTest {
     }
 
     private SessionDisconnectEvent createSessionDisconnectEvent(String sessionId) {
+        return createSessionDisconnectEvent(sessionId, CloseStatus.NORMAL);
+    }
+
+    private SessionDisconnectEvent createSessionDisconnectEvent(String sessionId, CloseStatus closeStatus) {
         Message<byte[]> message = MessageBuilder.withPayload(new byte[0]).build();
-        return new SessionDisconnectEvent(this, message, sessionId, CloseStatus.NORMAL, null);
+        return new SessionDisconnectEvent(this, message, sessionId, closeStatus, null);
     }
 }

@@ -3,6 +3,7 @@ package coffeeshout.websocket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -165,5 +166,19 @@ class StompSessionManagerTest {
 
         // then
         assertThat(count).isEqualTo(2);
+    }
+
+    @Test
+    void 방에_속한_플레이어의_세션만_찾는다() {
+        // given
+        sessionManager.registerPlayerSession("ABCD", "꾹이", "session-1");
+        sessionManager.registerPlayerSession("ABCD", "루키", "session-2");
+        sessionManager.registerPlayerSession("ABCE", "엠제이", "session-3");
+
+        // when
+        final List<String> sessionIds = sessionManager.getSessionIdsByJoinCode("ABCD");
+
+        // then
+        assertThat(sessionIds).containsExactlyInAnyOrder("session-1", "session-2");
     }
 }

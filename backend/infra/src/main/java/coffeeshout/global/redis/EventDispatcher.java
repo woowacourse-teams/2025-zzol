@@ -1,6 +1,7 @@
 package coffeeshout.global.redis;
 
 import coffeeshout.global.metric.RedisStreamLatencyMetricService;
+import coffeeshout.global.ownership.RoomOwnership;
 import java.util.List;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
@@ -17,6 +18,7 @@ public class EventDispatcher {
 
     private final ApplicationContext applicationContext;
     private final RedisStreamLatencyMetricService latencyMetricService;
+    private final RoomOwnership roomOwnership;
 
     // 동일 이벤트 타입의 Consumer 전체에 팬아웃한다 (ADR-0025 결정 6 — 예: RoomLifecycleEvent.Created를
     // RoomCreateConsumer와 GameSessionInitConsumer가 함께 처리). 한 Consumer의 실패가
@@ -24,10 +26,15 @@ public class EventDispatcher {
     public void handle(String streamKey, BaseEvent event) {
         recordLatency(streamKey, event);
 
+        if (event instanceof RoomScopedEvent roomEvent && !roomOwnership.owns(roomEvent.joinCode())) {
+            log.debug(
+                    "소유하지 않은 방의 이벤트를 건너뜁니다: eventType={}, joinCode={}", EventTypeName.of(event), roomEvent.joinCode());
+            return;
+        }
+
         final List<Consumer<BaseEvent>> consumers = findConsumers(event.getClass());
         if (consumers.isEmpty()) {
             log.warn("등록된 Consumer 없음, 이벤트를 건너뜁니다: eventType={}", EventTypeName.of(event));
-            return;
         }
         for (Consumer<BaseEvent> consumer : consumers) {
             try {
@@ -39,6 +46,13 @@ public class EventDispatcher {
                         event,
                         e);
             }
+        }
+        releaseIfRoomClosed(event);
+    }
+
+    private void releaseIfRoomClosed(BaseEvent event) {
+        if (event instanceof RoomScopedEvent roomEvent && roomEvent.closesRoom()) {
+            roomOwnership.release(roomEvent.joinCode());
         }
     }
 

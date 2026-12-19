@@ -3,6 +3,7 @@ package coffeeshout.global.lifecycle;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 
+import coffeeshout.room.infra.handover.RoomHandoverLifecycle;
 import coffeeshout.support.app.IntegrationTestSupport;
 import coffeeshout.websocket.lifecycle.WebSocketGracefulShutdownHandler;
 import java.time.Duration;
@@ -36,7 +37,7 @@ class ShutdownPhaseOrderTest extends IntegrationTestSupport {
     private ApplicationContext applicationContext;
 
     @Test
-    @DisplayName("종료는 HTTP 요청 → 웹서버 → Stream 폴러 → 게이지 → Redis 커넥션 순으로 멈춘다")
+    @DisplayName("종료는 방 이관 → HTTP 요청 → 웹서버 → Stream 폴러 → 게이지 → Redis 커넥션 순으로 멈춘다")
     void 컨텍스트의_lifecycle_빈이_문서화된_phase_순서를_따른다() {
         // when: phase 내림차순 = stop 호출 순서
         List<String> stopOrder = stopOrder();
@@ -44,6 +45,7 @@ class ShutdownPhaseOrderTest extends IntegrationTestSupport {
         // then: 사이에 다른 빈이 끼는 것은 무방하나, 이 다섯의 상대 순서는 계약이다
         assertThat(stopOrder)
                 .containsSubsequence(
+                        "RoomHandoverLifecycle",
                         "WebServerGracefulShutdownLifecycle",
                         "WebServerStartStopLifecycle",
                         "RedisStreamContainerRegistry",
@@ -60,6 +62,19 @@ class ShutdownPhaseOrderTest extends IntegrationTestSupport {
 
         // then: 높은 phase 가 먼저 멈춘다. HTTP 요청 드레인이 시작되기 전에 WS 세션을 정리해야 한다
         assertThat(webSocketDrain).isGreaterThan(WebServerApplicationContext.GRACEFUL_SHUTDOWN_PHASE);
+    }
+
+    @Test
+    void 방_이관은_WS_세션_드레인보다_먼저_멈춘다() {
+        // given
+        final int handover =
+                applicationContext.getBean(RoomHandoverLifecycle.class).getPhase();
+
+        // when
+        final int webSocketDrain = webSocketShutdownHandler().getPhase();
+
+        // then
+        assertThat(handover).isGreaterThan(webSocketDrain);
     }
 
     private WebSocketGracefulShutdownHandler webSocketShutdownHandler() {

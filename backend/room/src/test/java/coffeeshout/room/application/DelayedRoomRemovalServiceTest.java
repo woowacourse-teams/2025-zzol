@@ -6,12 +6,15 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.DelayedRoomRemovalService;
 import coffeeshout.room.application.service.RoomCommandService;
@@ -46,6 +49,9 @@ class DelayedRoomRemovalServiceTest {
     @Mock
     StreamPublisher streamPublisher;
 
+    @Mock
+    RoomOwnership roomOwnership;
+
     @SuppressWarnings({"rawtypes"})
     ScheduledFuture scheduledFuture = mock(ScheduledFuture.class);
 
@@ -63,9 +69,11 @@ class DelayedRoomRemovalServiceTest {
                 FINISHED_REMOVAL_DELAY,
                 roomCommandService,
                 wsRecoveryService,
-                streamPublisher);
+                streamPublisher,
+                roomOwnership);
 
         joinCode = new JoinCode("ABCD");
+        lenient().when(roomOwnership.owns(joinCode.getValue())).thenReturn(true);
     }
 
     @Nested
@@ -149,6 +157,22 @@ class DelayedRoomRemovalServiceTest {
         }
     }
 
+    @Test
+    @SuppressWarnings("unchecked")
+    void 다른_인스턴스로_넘긴_방은_삭제하지_않는다() {
+        given(roomOwnership.owns(joinCode.getValue())).willReturn(false);
+        given(taskScheduler.schedule(any(Runnable.class), any(Instant.class))).willAnswer(invocation -> {
+            Runnable task = invocation.getArgument(0);
+            task.run();
+            return scheduledFuture;
+        });
+
+        delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+        then(roomCommandService).should(never()).delete(any(JoinCode.class));
+        verifyNoInteractions(streamPublisher);
+    }
+
     @Nested
     class 방_삭제_이벤트_발행 {
 
@@ -185,6 +209,39 @@ class DelayedRoomRemovalServiceTest {
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
             verifyNoInteractions(streamPublisher);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 이벤트를_발행하면_소유를_직접_반납하지_않는다() {
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            then(roomOwnership).should(never()).release(any());
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 이벤트_발행에_실패하면_소유를_바로_반납한다() {
+            willThrow(new RuntimeException("발행 실패"))
+                    .given(streamPublisher)
+                    .publish(eq(RoomStreamKey.BROADCAST), any(RoomLifecycleEvent.Removed.class));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            then(roomOwnership).should().release(joinCode.getValue());
         }
     }
 }

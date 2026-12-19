@@ -3,6 +3,7 @@ package coffeeshout.minigame.application;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 import coffeeshout.gamecommon.Gamer;
@@ -13,7 +14,9 @@ import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.MiniGameType;
 import coffeeshout.minigame.event.GameStartReadyEvent;
 import coffeeshout.minigame.event.PlayerSnapshotRequiredEvent;
+import coffeeshout.minigame.infra.persistence.MiniGameEntity;
 import java.util.List;
+import java.util.Optional;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +98,32 @@ class MiniGamePersistenceServiceTest {
 
             // then
             verify(eventPublisher, never()).publishEvent(any());
+        }
+
+        @Test
+        void 이어받은_방에서_같은_게임을_다시_시작하면_게임_기록을_새로_만들지_않는다() {
+            // given
+            given(gameSession.isFirstGameStarted()).willReturn(false);
+            given(miniGameEntityRepository.findByRoomSessionIdAndMiniGameType(ROOM_SESSION_ID, MiniGameType.CARD_GAME))
+                    .willReturn(Optional.of(new MiniGameEntity(ROOM_SESSION_ID, MiniGameType.CARD_GAME)));
+
+            // when
+            service.saveGameEntities(gameStartReadyEvent(), MiniGameType.CARD_GAME);
+
+            // then
+            verify(miniGameEntityRepository, never()).save(any());
+        }
+
+        @Test
+        void 처음_시작하는_게임은_게임_기록을_저장한다() {
+            // given
+            given(gameSession.isFirstGameStarted()).willReturn(false);
+
+            // when
+            service.saveGameEntities(gameStartReadyEvent(), MiniGameType.CARD_GAME);
+
+            // then
+            verify(miniGameEntityRepository, times(1)).save(any());
         }
     }
 }

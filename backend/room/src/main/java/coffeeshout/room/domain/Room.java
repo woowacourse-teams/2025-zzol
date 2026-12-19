@@ -16,6 +16,7 @@ import coffeeshout.room.domain.roulette.ProbabilityCalculator;
 import coffeeshout.room.domain.roulette.Roulette;
 import java.util.List;
 import java.util.Map;
+import lombok.AccessLevel;
 import lombok.Getter;
 
 @Getter
@@ -31,6 +32,9 @@ public class Room {
     private RoomState roomState;
     private double adjustmentWeight;
     private QrCode qrCode;
+
+    @Getter(AccessLevel.NONE)
+    private RoomState stateBeforePlaying;
 
     public Room(JoinCode joinCode, PlayerName hostName, double adjustmentWeight) {
         this(joinCode, hostName, null, adjustmentWeight);
@@ -50,6 +54,32 @@ public class Room {
 
     public static Room createNewRoom(JoinCode joinCode, PlayerName hostName, Long userId, double adjustmentWeight) {
         return new Room(joinCode, hostName, userId, adjustmentWeight);
+    }
+
+    private Room(RoomStateSnapshot snapshot) {
+        this.joinCode = new JoinCode(snapshot.joinCode());
+        this.players = Players.restore(
+                snapshot.joinCode(),
+                snapshot.players().stream().map(Player::restore).toList());
+        this.host = players.getPlayer(new PlayerName(snapshot.hostName()));
+        this.roomState = snapshot.roomState();
+        this.adjustmentWeight = snapshot.adjustmentWeight();
+        this.qrCode = QrCode.restore(snapshot.qrCodeUrl(), snapshot.qrCodeStatus());
+    }
+
+    public static Room restore(RoomStateSnapshot snapshot) {
+        return new Room(snapshot);
+    }
+
+    public RoomStateSnapshot toSnapshot() {
+        return new RoomStateSnapshot(
+                joinCode.getValue(),
+                host.getName().value(),
+                stateForSnapshot(),
+                adjustmentWeight,
+                qrCode.getUrl(),
+                qrCode.getStatus(),
+                players.getPlayers().stream().map(Player::toState).toList());
     }
 
     public void joinGuest(PlayerName guestName) {
@@ -143,7 +173,17 @@ public class Room {
     }
 
     public void markPlaying() {
+        if (roomState != RoomState.PLAYING) {
+            this.stateBeforePlaying = roomState;
+        }
         this.roomState = RoomState.PLAYING;
+    }
+
+    private RoomState stateForSnapshot() {
+        if (roomState != RoomState.PLAYING) {
+            return roomState;
+        }
+        return stateBeforePlaying != null ? stateBeforePlaying : RoomState.READY;
     }
 
     private boolean isPlayableState() {

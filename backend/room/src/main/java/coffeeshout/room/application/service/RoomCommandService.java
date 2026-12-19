@@ -10,6 +10,7 @@ import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.player.PlayerName;
 import coffeeshout.room.domain.player.PlayerType;
 import coffeeshout.room.domain.repository.RoomRepository;
+import coffeeshout.room.domain.repository.RoomStateSnapshotStore;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -28,6 +29,7 @@ public class RoomCommandService {
     private final RoomQueryService roomQueryService;
     private final StreamPublisher streamPublisher;
     private final RoomPresencePublisher roomPresencePublisher;
+    private final RoomStateSnapshotStore roomStateSnapshotStore;
 
     /**
      * 게임 시작에 따른 {@code PLAYING} 전이.
@@ -67,7 +69,17 @@ public class RoomCommandService {
                 .orElseGet(() -> RoomPresence.empty(joinCode));
 
         roomRepository.deleteByJoinCode(joinCode);
+        deleteSnapshot(joinCode);
         roomPresencePublisher.publish(before, RoomPresence.empty(joinCode));
+    }
+
+    public void evict(@NonNull JoinCode joinCode) {
+        roomRepository.findByJoinCode(joinCode).ifPresent(this::saveSnapshot);
+        roomRepository.deleteByJoinCode(joinCode);
+    }
+
+    public void discard(@NonNull JoinCode joinCode) {
+        roomRepository.deleteByJoinCode(joinCode);
     }
 
     public boolean removePlayer(JoinCode joinCode, PlayerName playerName) {
@@ -83,6 +95,7 @@ public class RoomCommandService {
 
         if (room.isEmpty()) {
             delete(joinCode);
+            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
             return true;
         }
 
@@ -219,8 +232,27 @@ public class RoomCommandService {
 
     private Room save(RoomPresence before, Room room) {
         final Room saved = roomRepository.save(room);
+        saveSnapshot(room);
         roomPresencePublisher.publish(before, RoomPresence.of(room));
         return saved;
+    }
+
+    private void saveSnapshot(Room room) {
+        try {
+            synchronized (room) {
+                roomStateSnapshotStore.save(room.toSnapshot());
+            }
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 방 스냅샷 저장 실패", room.getJoinCode(), e);
+        }
+    }
+
+    private void deleteSnapshot(JoinCode joinCode) {
+        try {
+            roomStateSnapshotStore.delete(joinCode);
+        } catch (RuntimeException e) {
+            log.error("JoinCode[{}] 방 스냅샷 삭제 실패", joinCode, e);
+        }
     }
 
     /**

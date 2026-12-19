@@ -1,7 +1,7 @@
 # 0041. 방은 소유 인스턴스 하나만 들고 처리한다
 
 - 날짜: 2026-12-13
-- 상태: 승인 (#1940 리뷰 중)
+- 상태: 승인 (#1940 리뷰 중, 연결 위치는 ADR-0044로 개정)
 
 ## 컨텍스트
 
@@ -76,7 +76,7 @@
 
 - 방 이벤트를 새로 만들 때는 `BaseEvent`가 아니라 `RoomScopedEvent`를 구현한다. `BaseEvent`로 두면 모든 인스턴스가 처리한다.
 - 방을 소유하지 않은 인스턴스에는 그 방의 `Room`과 `GameSession`이 없다. `RoomLifecycleEvent.Created`의 Consumer는 방을 만들지 않고 삭제 예약만 건다.
-- 클라이언트는 방을 소유한 인스턴스에 연결돼 있어야 한다. 브로드캐스트는 소유 인스턴스의 SimpleBroker에서만 나간다. 지금 배포 구성에서는 인스턴스가 1개라 성립한다.
+- ~~클라이언트는 방을 소유한 인스턴스에 연결돼 있어야 한다. 브로드캐스트는 소유 인스턴스의 SimpleBroker에서만 나간다.~~ ADR-0044로 개정: 알림은 결과 스트림으로 모든 인스턴스에 가고, 클라이언트는 어느 인스턴스에 붙어도 된다.
 - 저장소에 방을 직접 넣는 테스트 픽스처는 소유도 함께 잡아야 한다. `TestDataHelper`가 그렇게 한다.
 - 테스트에서는 `roomOwnershipScheduler`가 아무 일도 하지 않는 목이라 임대를 연장하지 않는다. 이 빈은 `CommonTestSchedulerConfig`에 있다. 테스트 설정의 `room-ownership.lease-ttl`을 10분으로 둔다. `:app`의 `application-test.yml`은 공통 테스트 설정을 import하지 않아 같은 값을 따로 둔다.
 - 같은 Valkey를 보는 두 번째 인스턴스는 `SecondInstance`로 띄운다. #1942의 이관 테스트도 이 하네스를 쓴다.

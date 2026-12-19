@@ -55,6 +55,10 @@
       ▼
 [Application Service → Domain → Notifier]
   도메인 처리 후 WebSocket 브로드캐스트
+      │
+      ▼
+[room:outbound 스트림 → 모든 인스턴스의 WebSocketOutboundConsumer]
+  각 인스턴스가 자기에게 연결된 클라이언트에게 전달 (ADR-0044)
 ```
 
 ### StreamPublisher & Consumer 구조

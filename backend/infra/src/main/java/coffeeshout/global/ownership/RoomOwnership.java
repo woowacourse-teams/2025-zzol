@@ -1,6 +1,8 @@
 package coffeeshout.global.ownership;
 
+import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -16,6 +18,7 @@ import org.springframework.stereotype.Component;
 public class RoomOwnership {
 
     private static final String KEY_PREFIX = "room:owner:";
+    private static final Duration OWNED_ELSEWHERE_CACHE_TTL = Duration.ofSeconds(1);
 
     private static final RedisScript<Long> RENEW_SCRIPT = RedisScript.of("""
             local owner = redis.call('GET', KEYS[1])
@@ -39,6 +42,7 @@ public class RoomOwnership {
 
     private final String instanceId = System.getenv().getOrDefault("HOSTNAME", "unknown") + ":" + UUID.randomUUID();
     private final Set<String> ownedJoinCodes = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> ownedElsewhereUntil = new ConcurrentHashMap<>();
     private final StringRedisTemplate stringRedisTemplate;
     private final RoomOwnershipProperties properties;
     private final ApplicationEventPublisher eventPublisher;
@@ -69,6 +73,26 @@ public class RoomOwnership {
         return true;
     }
 
+    public boolean hasLiveOwner(String joinCode) {
+        if (ownedJoinCodes.contains(joinCode)) {
+            return true;
+        }
+        final Long until = ownedElsewhereUntil.get(joinCode);
+        if (until != null && until > System.nanoTime()) {
+            return true;
+        }
+        if (!Boolean.TRUE.equals(stringRedisTemplate.hasKey(key(joinCode)))) {
+            ownedElsewhereUntil.remove(joinCode);
+            return false;
+        }
+        ownedElsewhereUntil.put(joinCode, System.nanoTime() + OWNED_ELSEWHERE_CACHE_TTL.toNanos());
+        return true;
+    }
+
+    public void forgetOwnedElsewhere(String joinCode) {
+        ownedElsewhereUntil.remove(joinCode);
+    }
+
     public void startHandover() {
         this.handingOver = true;
     }
@@ -94,6 +118,8 @@ public class RoomOwnership {
 
     @Scheduled(fixedDelayString = "${room-ownership.renew-interval}", scheduler = "roomOwnershipScheduler")
     public void renewLeases() {
+        final long now = System.nanoTime();
+        ownedElsewhereUntil.values().removeIf(until -> until <= now);
         final String leaseTtlMillis = String.valueOf(properties.leaseTtl().toMillis());
         for (String joinCode : ownedJoinCodes) {
             if (!renewLease(joinCode, leaseTtlMillis)) {

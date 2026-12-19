@@ -33,6 +33,13 @@ redis:
           core-size: 1
           max-size: 1
           queue-capacity: 1024
+      "[room:outbound]":
+        max-length: 2000
+        batch-size: 100
+        thread-pool:
+          core-size: 1
+          max-size: 1
+          queue-capacity: 1024
       "[cardgame:select]":
         thread-pool:
           core-size: 1

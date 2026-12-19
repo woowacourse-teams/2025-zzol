@@ -189,6 +189,39 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
     }
 
+    @Nested
+    class 살아_있는_소유자를_확인할_때 {
+
+        @Test
+        void 다른_인스턴스가_임대를_쥐고_있으면_소유자가_있다() {
+            // given
+            others.claim(joinCode);
+
+            // when & then
+            assertThat(mine.hasLiveOwner(joinCode)).isTrue();
+        }
+
+        @Test
+        void 아무도_임대를_쥐고_있지_않으면_소유자가_없다() {
+            // when & then
+            assertThat(mine.hasLiveOwner(joinCode)).isFalse();
+        }
+
+        @Test
+        void 캐시를_비우면_반납된_임대를_바로_알아챈다() {
+            // given
+            others.claim(joinCode);
+            mine.hasLiveOwner(joinCode);
+            others.release(joinCode);
+
+            // when
+            mine.forgetOwnedElsewhere(joinCode);
+
+            // then
+            assertThat(mine.hasLiveOwner(joinCode)).isFalse();
+        }
+    }
+
     private void 임대가_만료된다() {
         stringRedisTemplate.delete(임대_키());
     }

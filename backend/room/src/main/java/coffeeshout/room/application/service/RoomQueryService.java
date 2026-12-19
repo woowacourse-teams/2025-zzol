@@ -27,8 +27,12 @@ public class RoomQueryService {
         return find(joinCode).isPresent();
     }
 
+    public Optional<Room> findByJoinCode(@NonNull JoinCode joinCode) {
+        return find(joinCode);
+    }
+
     private Optional<Room> find(JoinCode joinCode) {
-        return roomRepository.findByJoinCode(joinCode).or(() -> roomAdoptionService.adopt(joinCode));
+        return roomRepository.findByJoinCode(joinCode).or(() -> roomAdoptionService.adoptOrView(joinCode));
     }
 
     public List<Player> getPlayers(@NonNull JoinCode joinCode) {

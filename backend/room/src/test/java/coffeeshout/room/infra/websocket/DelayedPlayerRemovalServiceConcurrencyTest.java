@@ -1,10 +1,14 @@
 package coffeeshout.room.infra.websocket;
 
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.service.RoomService;
 import coffeeshout.websocket.StompSessionManager;
 import java.time.Duration;
@@ -28,6 +32,8 @@ class DelayedPlayerRemovalServiceConcurrencyTest {
     private RoomService roomService;
 
     private ThreadPoolTaskScheduler taskScheduler;
+    private RoomOwnership roomOwnership;
+
     private DelayedPlayerRemovalService delayedPlayerRemovalService;
     private StompSessionManager stompSessionManager;
 
@@ -43,8 +49,15 @@ class DelayedPlayerRemovalServiceConcurrencyTest {
         taskScheduler.initialize();
         stompSessionManager = new StompSessionManager();
 
+        roomOwnership = mock(RoomOwnership.class);
+        lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
         delayedPlayerRemovalService = new DelayedPlayerRemovalService(
-                taskScheduler, TEST_REMOVAL_DELAY, playerDisconnectionService, stompSessionManager, roomService);
+                taskScheduler,
+                TEST_REMOVAL_DELAY,
+                playerDisconnectionService,
+                stompSessionManager,
+                roomService,
+                roomOwnership);
     }
 
     @Nested

@@ -1,6 +1,7 @@
 package coffeeshout.room.application.service;
 
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.ownership.RoomAdopter;
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.event.RoomAdoptedEvent;
 import coffeeshout.room.domain.Room;
@@ -16,25 +17,31 @@ import org.springframework.stereotype.Service;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class RoomAdoptionService {
+public class RoomAdoptionService implements RoomAdopter {
 
     private final RoomRepository roomRepository;
     private final RoomStateSnapshotStore roomStateSnapshotStore;
     private final RoomOwnership roomOwnership;
     private final ApplicationEventPublisher eventPublisher;
 
-    public Optional<Room> adopt(JoinCode joinCode) {
-        if (roomStateSnapshotStore.find(joinCode).isEmpty()) {
+    @Override
+    public void adopt(String joinCode) {
+        adoptOrView(new JoinCode(joinCode));
+    }
+
+    public Optional<Room> adoptOrView(JoinCode joinCode) {
+        final Optional<RoomStateSnapshot> snapshot = roomStateSnapshotStore.find(joinCode);
+        if (snapshot.isEmpty()) {
             return Optional.empty();
         }
         final Optional<Room> restored = restoreIfUnowned(joinCode);
-        if (restored.isEmpty()) {
-            return roomRepository.findByJoinCode(joinCode);
+        if (restored.isPresent()) {
+            final Room room = restored.get();
+            log.info("JoinCode[{}] 소유 인스턴스가 없는 방을 이어받았습니다: roomState={}", joinCode, room.getRoomState());
+            eventPublisher.publishEvent(new RoomAdoptedEvent(joinCode, room.getRoomState()));
+            return restored;
         }
-        final Room room = restored.get();
-        log.info("JoinCode[{}] 다른 인스턴스가 넘긴 방을 이어받았습니다: roomState={}", joinCode, room.getRoomState());
-        eventPublisher.publishEvent(new RoomAdoptedEvent(joinCode, room.getRoomState()));
-        return restored;
+        return roomRepository.findByJoinCode(joinCode).or(() -> Optional.of(Room.restore(snapshot.get())));
     }
 
     private synchronized Optional<Room> restoreIfUnowned(JoinCode joinCode) {

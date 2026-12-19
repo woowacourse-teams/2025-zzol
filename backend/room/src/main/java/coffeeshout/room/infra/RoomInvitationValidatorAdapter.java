@@ -3,9 +3,9 @@ package coffeeshout.room.infra;
 import coffeeshout.friend.application.port.RoomInvitationValidator;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.room.application.service.RoomQueryService;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomErrorCode;
-import coffeeshout.room.domain.repository.RoomRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -13,7 +13,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 public class RoomInvitationValidatorAdapter implements RoomInvitationValidator {
 
-    private final RoomRepository roomRepository;
+    private final RoomQueryService roomQueryService;
 
     @Override
     public void validateRoomIsLobby(String joinCode) {
@@ -33,7 +33,7 @@ public class RoomInvitationValidatorAdapter implements RoomInvitationValidator {
     }
 
     private Room getRoom(String joinCode) {
-        return roomRepository
+        return roomQueryService
                 .findByJoinCode(new JoinCode(joinCode))
                 .orElseThrow(() -> new BusinessException(RoomErrorCode.ROOM_NOT_FOUND, "존재하지 않는 방입니다."));
     }

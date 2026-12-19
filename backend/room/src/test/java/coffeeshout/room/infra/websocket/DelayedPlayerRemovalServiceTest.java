@@ -1,19 +1,24 @@
 package coffeeshout.room.infra.websocket;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.service.RoomService;
 import coffeeshout.websocket.StompSessionManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ScheduledFuture;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -43,6 +48,8 @@ class DelayedPlayerRemovalServiceTest {
     @SuppressWarnings("rawtypes")
     private ScheduledFuture scheduledFuture;
 
+    private RoomOwnership roomOwnership;
+
     private DelayedPlayerRemovalService delayedPlayerRemovalService;
 
     private final String playerKey = "ABC23:김철수";
@@ -51,8 +58,15 @@ class DelayedPlayerRemovalServiceTest {
 
     @BeforeEach
     void setUp() {
+        roomOwnership = mock(RoomOwnership.class);
+        lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
         delayedPlayerRemovalService = new DelayedPlayerRemovalService(
-                taskScheduler, TEST_REMOVAL_DELAY, playerDisconnectionService, sessionManager, roomService);
+                taskScheduler,
+                TEST_REMOVAL_DELAY,
+                playerDisconnectionService,
+                sessionManager,
+                roomService,
+                roomOwnership);
     }
 
     @Nested
@@ -209,6 +223,38 @@ class DelayedPlayerRemovalServiceTest {
 
             then(playerDisconnectionService).should().handlePlayerDisconnection(playerKey, sessionId, reason);
             then(sessionManager).should().removeSession(sessionId);
+        }
+    }
+
+    @Nested
+    class 방을_소유하지_않은_인스턴스 {
+
+        @BeforeEach
+        void 소유하지_않는다() {
+            given(roomOwnership.owns("ABC23")).willReturn(false);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 플레이어를_방에서_빼지_않고_세션_매핑만_정리한다() {
+            given(roomService.isReadyState("ABC23")).willReturn(true);
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
+
+            SoftAssertions.assertSoftly(softly -> {
+                softly.check(
+                        () -> then(playerDisconnectionService).should(never()).cancelReady(any()));
+                softly.check(() -> then(playerDisconnectionService)
+                        .should(never())
+                        .handlePlayerDisconnection(any(), any(), any()));
+                softly.check(() -> then(sessionManager).should().removeSession(sessionId));
+            });
         }
     }
 

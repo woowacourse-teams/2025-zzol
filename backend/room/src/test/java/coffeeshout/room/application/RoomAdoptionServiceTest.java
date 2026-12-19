@@ -51,7 +51,7 @@ class RoomAdoptionServiceTest {
         given(roomOwnership.claim(JOIN_CODE.getValue())).willReturn(true);
 
         // when
-        final Optional<Room> adopted = service.adopt(JOIN_CODE);
+        final Optional<Room> adopted = service.adoptOrView(JOIN_CODE);
 
         // then
         SoftAssertions.assertSoftly(softly -> {
@@ -62,18 +62,19 @@ class RoomAdoptionServiceTest {
     }
 
     @Test
-    void 다른_인스턴스가_소유한_방은_복원하지_않는다() {
+    void 다른_인스턴스가_소유한_방은_메모리에_올리지_않고_스냅샷으로_보여_준다() {
         // given
         given(snapshotStore.find(JOIN_CODE)).willReturn(Optional.of(snapshot));
         given(roomOwnership.claim(JOIN_CODE.getValue())).willReturn(false);
 
         // when
-        final Optional<Room> adopted = service.adopt(JOIN_CODE);
+        final Optional<Room> viewed = service.adoptOrView(JOIN_CODE);
 
         // then
         SoftAssertions.assertSoftly(softly -> {
-            softly.assertThat(adopted).isEmpty();
+            softly.assertThat(viewed).map(Room::toSnapshot).contains(snapshot);
             softly.assertThat(roomRepository.findByJoinCode(JOIN_CODE)).isEmpty();
+            softly.check(() -> verify(eventPublisher, never()).publishEvent(any()));
         });
     }
 
@@ -83,7 +84,7 @@ class RoomAdoptionServiceTest {
         given(snapshotStore.find(JOIN_CODE)).willReturn(Optional.empty());
 
         // when
-        final Optional<Room> adopted = service.adopt(JOIN_CODE);
+        final Optional<Room> adopted = service.adoptOrView(JOIN_CODE);
 
         // then
         SoftAssertions.assertSoftly(softly -> {
@@ -99,7 +100,7 @@ class RoomAdoptionServiceTest {
         final Room room = roomRepository.save(RoomFixture.호스트_꾹이(JOIN_CODE));
 
         // when
-        final Optional<Room> adopted = service.adopt(JOIN_CODE);
+        final Optional<Room> adopted = service.adoptOrView(JOIN_CODE);
 
         // then
         SoftAssertions.assertSoftly(softly -> {
@@ -116,11 +117,11 @@ class RoomAdoptionServiceTest {
         given(roomOwnership.claim(JOIN_CODE.getValue())).willReturn(true);
 
         // when
-        final Optional<Room> adopted = service.adopt(JOIN_CODE);
+        service.adoptOrView(JOIN_CODE);
 
         // then
         SoftAssertions.assertSoftly(softly -> {
-            softly.assertThat(adopted).isEmpty();
+            softly.assertThat(roomRepository.findByJoinCode(JOIN_CODE)).isEmpty();
             softly.check(() -> verify(roomOwnership).release(JOIN_CODE.getValue()));
         });
     }
@@ -141,7 +142,7 @@ class RoomAdoptionServiceTest {
 
         // when & then
         SoftAssertions.assertSoftly(softly -> {
-            softly.assertThatThrownBy(() -> service.adopt(JOIN_CODE)).isInstanceOf(RuntimeException.class);
+            softly.assertThatThrownBy(() -> service.adoptOrView(JOIN_CODE)).isInstanceOf(RuntimeException.class);
             softly.check(() -> verify(roomOwnership).release(JOIN_CODE.getValue()));
         });
     }

@@ -528,14 +528,17 @@ class GameSessionServiceTest {
         }
 
         @Test
-        void 소유하지_않은_방의_세션은_복원하지_않는다() {
+        void 다른_인스턴스가_소유한_방의_세션은_메모리에_올리지_않고_스냅샷으로_보여_준다() {
             // given
             sut.evictSession(JOIN_CODE);
 
-            // when & then
+            // when
+            final List<MiniGameType> selectedTypes = sut.getSelectedTypes(JOIN_CODE);
+
+            // then
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(sut.findSession(JOIN_CODE)).isEmpty();
-                softly.assertThat(sut.existsByJoinCode(JOIN_CODE)).isFalse();
+                softly.assertThat(selectedTypes).containsExactly(MiniGameType.CARD_GAME);
+                softly.assertThat(repository.existsByJoinCode(JOIN_CODE)).isFalse();
             });
         }
 

@@ -1,6 +1,7 @@
 package coffeeshout.global.metric;
 
 import coffeeshout.global.redis.config.RedisStreamProperties;
+import coffeeshout.global.redis.inbox.RoomInbox;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.Timer;
@@ -42,6 +43,7 @@ public class RedisStreamPublishMetricService {
     @PostConstruct
     public void registerPublishedCounters() {
         redisStreamProperties.keys().keySet().forEach(this::publishedCounter);
+        publishedCounter(RoomInbox.METRIC_STREAM);
     }
 
     /**

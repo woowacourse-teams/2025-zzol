@@ -69,6 +69,13 @@ redisson:
   retry-interval: 500
 
 redis:
+  room-inbox:
+    max-length: 1000
+    batch-size: 100
+    block-timeout: 100ms
+    ttl: 10m
+    workers: 8
+    worker-queue-capacity: 1024
   stream:
     common-settings:
       max-length: 100
@@ -183,6 +190,7 @@ user:
 room-ownership:
   lease-ttl: 10m
   renew-interval: 10s
+  epoch-ttl: 1h
 
 outbox:
   relay:

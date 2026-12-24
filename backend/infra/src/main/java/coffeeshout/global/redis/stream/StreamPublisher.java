@@ -2,7 +2,10 @@ package coffeeshout.global.redis.stream;
 
 import coffeeshout.global.metric.RedisStreamPublishMetricService;
 import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import coffeeshout.global.redis.config.RedisStreamProperties;
+import coffeeshout.global.redis.inbox.RoomInbox;
+import coffeeshout.global.redis.inbox.RoomInboxPublisher;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.context.ContextSnapshot;
@@ -13,6 +16,7 @@ import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
 import java.util.concurrent.RejectedExecutionException;
+import java.util.function.Supplier;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -45,6 +49,7 @@ public class StreamPublisher {
     private final RedisStreamPublishMetricService publishMetricService;
     private final ContextSnapshotFactory contextSnapshotFactory;
     private final Executor failureNotificationExecutor;
+    private final RoomInboxPublisher roomInboxPublisher;
 
     @Autowired
     public StreamPublisher(
@@ -54,7 +59,8 @@ public class StreamPublisher {
             @Qualifier("redisObjectMapper") ObjectMapper objectMapper,
             StreamTracePropagator streamTracePropagator,
             RedisStreamPublishMetricService publishMetricService,
-            ContextSnapshotFactory contextSnapshotFactory) {
+            ContextSnapshotFactory contextSnapshotFactory,
+            RoomInboxPublisher roomInboxPublisher) {
         this(
                 stringRedisTemplate,
                 reactiveStringRedisTemplate,
@@ -63,7 +69,8 @@ public class StreamPublisher {
                 streamTracePropagator,
                 publishMetricService,
                 contextSnapshotFactory,
-                OFF_EVENT_LOOP);
+                OFF_EVENT_LOOP,
+                roomInboxPublisher);
     }
 
     // 실패 알림을 넘길 곳을 바꿔 끼워, 넘기지 못한 경우를 테스트한다
@@ -75,7 +82,8 @@ public class StreamPublisher {
             StreamTracePropagator streamTracePropagator,
             RedisStreamPublishMetricService publishMetricService,
             ContextSnapshotFactory contextSnapshotFactory,
-            Executor failureNotificationExecutor) {
+            Executor failureNotificationExecutor,
+            RoomInboxPublisher roomInboxPublisher) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
         this.redisStreamProperties = redisStreamProperties;
@@ -84,6 +92,7 @@ public class StreamPublisher {
         this.publishMetricService = publishMetricService;
         this.contextSnapshotFactory = contextSnapshotFactory;
         this.failureNotificationExecutor = failureNotificationExecutor;
+        this.roomInboxPublisher = roomInboxPublisher;
     }
 
     public void publish(StreamKey key, BaseEvent event) {
@@ -94,6 +103,11 @@ public class StreamPublisher {
      * 이벤트를 직렬화하고 현재 트레이스 컨텍스트를 캐리어 필드로 주입해 발행한다.
      */
     public void publish(String redisKey, BaseEvent event) {
+        if (event instanceof RoomScopedEvent roomEvent) {
+            roomInboxPublisher.publish(roomEvent.joinCode(), toFields(event));
+            publishMetricService.countPublished(RoomInbox.METRIC_STREAM);
+            return;
+        }
         publishFields(redisKey, toFields(event));
     }
 
@@ -127,10 +141,24 @@ public class StreamPublisher {
      * Lettuce가 명령을 보내지 않고 바로 실패시키고, 그 실패도 다른 발행 실패와 같은 방식으로 사용자에게 알린다.
      */
     public CompletableFuture<Void> publishAsync(StreamKey key, BaseEvent event) {
+        if (event instanceof RoomScopedEvent roomEvent) {
+            final Map<String, String> fields = toFields(event);
+            return publishAsync(
+                    RoomInbox.METRIC_STREAM, () -> roomInboxPublisher.publishAsync(roomEvent.joinCode(), fields));
+        }
         final String redisKey = key.getRedisKey();
         final MapRecord<String, String, String> record =
                 StreamRecords.newRecord().in(redisKey).ofMap(toFields(event));
         final XAddOptions options = xAddOptions(redisKey);
+        return publishAsync(
+                redisKey,
+                () -> reactiveStringRedisTemplate
+                        .opsForStream()
+                        .add(record, options)
+                        .then());
+    }
+
+    private CompletableFuture<Void> publishAsync(String metricStream, Supplier<Mono<Void>> append) {
 
         final Timer.Sample roundTrip = publishMetricService.startRoundTrip();
         final ContextSnapshot publishContext = contextSnapshotFactory.captureAll();
@@ -138,15 +166,15 @@ public class StreamPublisher {
         // @MessageExceptionHandler를 고른다. 원래 예외가 그대로 가도록 future를 직접 만들어 완료한다
         final CompletableFuture<Void> published = new CompletableFuture<>();
         // defer: add()가 Mono를 만들다 바로 던져도 오류 신호로 바뀌어, 다른 실패와 같은 경로로 지표를 남기고 알린다
-        Mono.defer(() -> reactiveStringRedisTemplate.opsForStream().add(record, options))
+        Mono.defer(append)
                 .subscribe(
-                        recordId -> {},
+                        ignored -> {},
                         error -> {
-                            publishMetricService.recordFailed(roundTrip, redisKey);
+                            publishMetricService.recordFailed(roundTrip, metricStream);
                             notifyFailure(publishContext, published, error);
                         },
                         () -> {
-                            publishMetricService.recordPublished(roundTrip, redisKey);
+                            publishMetricService.recordPublished(roundTrip, metricStream);
                             published.complete(null);
                         });
         return published;

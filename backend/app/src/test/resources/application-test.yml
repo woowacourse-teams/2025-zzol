@@ -99,6 +99,7 @@ room:
 room-ownership:
   lease-ttl: 10m
   renew-interval: 10s
+  epoch-ttl: 1h
 
 otel:
   exporter:

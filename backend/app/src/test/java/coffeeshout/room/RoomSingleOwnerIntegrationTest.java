@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.redis.inbox.RoomInbox;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -20,6 +21,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -81,11 +83,12 @@ class RoomSingleOwnerIntegrationTest extends IntegrationTestSupport {
         assertThat(게임을_시작했는가(gameSessionService, joinCode)).isTrue();
 
         // then
-        await().atMost(Duration.ofSeconds(5))
-                .untilAsserted(() -> assertThat(두_번째_인스턴스가_읽은_미니게임_메시지_수()).isGreaterThanOrEqualTo(1));
         final GameSessionService secondGameSessionService = secondInstance.getBean(GameSessionService.class);
-        assertThat(게임을_시작했는가(secondGameSessionService, joinCode)).isFalse();
-        assertThat(미니게임_기록_수()).isEqualTo(1);
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(게임을_시작했는가(secondGameSessionService, joinCode)).isFalse();
+            softly.assertThat(미니게임_기록_수()).isEqualTo(1);
+            softly.assertThat(두_번째_인스턴스가_읽은_방_입력_수()).isZero();
+        });
     }
 
     private boolean 게임을_시작했는가(GameSessionService service, String joinCode) {
@@ -94,11 +97,11 @@ class RoomSingleOwnerIntegrationTest extends IntegrationTestSupport {
                 .orElse(false);
     }
 
-    private double 두_번째_인스턴스가_읽은_미니게임_메시지_수() {
+    private double 두_번째_인스턴스가_읽은_방_입력_수() {
         final Counter counter = secondInstance
                 .getBean(MeterRegistry.class)
                 .find("redis.stream.consumed")
-                .tag("stream", MinigameStreamKey.EVENTS.getRedisKey())
+                .tag("stream", RoomInbox.METRIC_STREAM)
                 .counter();
         return counter == null ? 0 : counter.count();
     }

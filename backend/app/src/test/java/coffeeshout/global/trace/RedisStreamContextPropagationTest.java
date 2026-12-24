@@ -10,6 +10,7 @@ import static org.mockito.Mockito.verify;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.redis.inbox.RoomInbox;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.global.redis.stream.StreamRecordFields;
 import coffeeshout.global.redis.stream.StreamTracePropagator;
@@ -101,7 +102,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
      */
     private String findPublishedTraceparent(String guestName) {
         List<MapRecord<String, Object, Object>> records =
-                stringRedisTemplate.opsForStream().range(RoomStreamKey.BROADCAST.getRedisKey(), Range.unbounded());
+                stringRedisTemplate.opsForStream().range(RoomInbox.key(joinCode), Range.unbounded());
 
         MapRecord<String, Object, Object> published = records.stream()
                 .filter(record -> {

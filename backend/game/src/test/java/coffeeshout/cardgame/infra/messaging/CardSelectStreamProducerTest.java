@@ -12,6 +12,7 @@ import coffeeshout.fixture.CardGameFake;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.redis.inbox.RoomInbox;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
@@ -67,7 +68,7 @@ class CardSelectStreamProducerTest extends GameModuleIntegrationTest {
 
         joinCode = room.getJoinCode();
 
-        cardGameStreamKey = CardGameStreamKey.SELECT_BROADCAST.getRedisKey();
+        cardGameStreamKey = RoomInbox.key(joinCode.getValue());
     }
 
     @Nested

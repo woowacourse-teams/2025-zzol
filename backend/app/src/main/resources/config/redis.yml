@@ -10,6 +10,13 @@ spring:
         shutdown-timeout: 300ms
 
 redis:
+  room-inbox:
+    max-length: 1000
+    batch-size: 100
+    block-timeout: 100ms
+    ttl: 10m
+    workers: 8
+    worker-queue-capacity: 1024
   stream:
     # 공통 기본 설정 (각 스트림에서 오버라이드 가능)
     common-settings:
@@ -75,6 +82,7 @@ redis:
 room-ownership:
   lease-ttl: 10s
   renew-interval: 3s
+  epoch-ttl: 1h
 
 redisson:
   enabled: true

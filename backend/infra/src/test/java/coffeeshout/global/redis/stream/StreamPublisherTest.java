@@ -2,15 +2,22 @@ package coffeeshout.global.redis.stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import coffeeshout.fixture.BaseEventDummy;
+import coffeeshout.fixture.RoomScopedEventDummy;
 import coffeeshout.global.metric.RedisStreamPublishMetricService;
 import coffeeshout.global.redis.config.RedisStreamProperties;
 import coffeeshout.global.redis.config.RedisStreamProperties.CommonSettings;
 import coffeeshout.global.redis.config.RedisStreamProperties.StreamConfig;
+import coffeeshout.global.redis.inbox.RoomInbox;
+import coffeeshout.global.redis.inbox.RoomInboxPublisher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.context.ContextRegistry;
 import io.micrometer.context.ContextSnapshotFactory;
@@ -34,6 +41,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import reactor.core.publisher.Mono;
 
 class StreamPublisherTest {
+
+    private final RoomInboxPublisher roomInboxPublisher = mock(RoomInboxPublisher.class);
 
     private static final StreamKey KEY = () -> "room";
 
@@ -60,7 +69,8 @@ class StreamPublisherTest {
                 new ObjectMapper().findAndRegisterModules(),
                 mock(StreamTracePropagator.class),
                 metricService,
-                ContextSnapshotFactory.builder().build());
+                ContextSnapshotFactory.builder().build(),
+                roomInboxPublisher);
     }
 
     private StreamPublisher publisherWithFailureNotificationExecutor(Executor failureNotificationExecutor) {
@@ -73,7 +83,8 @@ class StreamPublisherTest {
                 mock(StreamTracePropagator.class),
                 metricService,
                 ContextSnapshotFactory.builder().build(),
-                failureNotificationExecutor);
+                failureNotificationExecutor,
+                roomInboxPublisher);
     }
 
     private static Executor 작업을_거절하는_실행기() {
@@ -174,6 +185,41 @@ class StreamPublisherTest {
             assertThat(published.handle((ignored, error) -> error))
                     .succeedsWithin(Duration.ofSeconds(1))
                     .isSameAs(failure);
+        }
+    }
+
+    @Nested
+    class 방_범위_이벤트 {
+
+        @Test
+        void 동기_발행은_설정된_스트림이_아니라_방_입력_스트림으로_보낸다() {
+            // given
+            final StreamPublisher publisher = publisher();
+
+            // when
+            publisher.publish(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));
+
+            // then
+            verify(roomInboxPublisher).publish(eq("ABCD"), anyMap());
+            assertThat(meterRegistry
+                            .counter(
+                                    RedisStreamPublishMetricService.PUBLISHED_METRIC, "stream", RoomInbox.METRIC_STREAM)
+                            .count())
+                    .isEqualTo(1.0);
+        }
+
+        @Test
+        void 비동기_발행도_방_입력_스트림으로_보내고_끝나면_future가_완료된다() {
+            // given
+            final StreamPublisher publisher = publisher();
+            given(roomInboxPublisher.publishAsync(eq("ABCD"), anyMap())).willReturn(Mono.empty());
+
+            // when
+            final CompletableFuture<Void> published = publisher.publishAsync(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));
+
+            // then
+            assertThat(published).succeedsWithin(1, TimeUnit.SECONDS);
+            verify(reactiveStreamOperations, never()).add(any(MapRecord.class), any(XAddOptions.class));
         }
     }
 

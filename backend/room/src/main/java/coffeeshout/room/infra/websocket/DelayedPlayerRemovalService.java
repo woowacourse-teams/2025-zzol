@@ -1,6 +1,7 @@
 package coffeeshout.room.infra.websocket;
 
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.service.RoomService;
 import coffeeshout.websocket.StompSessionManager;
 import java.time.Duration;
@@ -23,13 +24,15 @@ public class DelayedPlayerRemovalService {
     private final ConcurrentHashMap<String, ScheduledFuture<?>> scheduledTasks;
     private final RoomService roomService;
     private final StompSessionManager stompSessionManager;
+    private final RoomOwnership roomOwnership;
 
     public DelayedPlayerRemovalService(
             @Qualifier("delayRemovalScheduler") TaskScheduler taskScheduler,
             @Value("${player.removalDelay}") Duration removalDelay,
             PlayerDisconnectionService playerDisconnectionService,
             StompSessionManager stompSessionManager,
-            RoomService roomService) {
+            RoomService roomService,
+            RoomOwnership roomOwnership) {
         validateRemovalDuration(removalDelay);
         this.taskScheduler = taskScheduler;
         this.removalDelay = removalDelay;
@@ -37,6 +40,7 @@ public class DelayedPlayerRemovalService {
         this.scheduledTasks = new ConcurrentHashMap<>();
         this.roomService = roomService;
         this.stompSessionManager = stompSessionManager;
+        this.roomOwnership = roomOwnership;
     }
 
     private void validateRemovalDuration(Duration removalDelay) {
@@ -59,11 +63,15 @@ public class DelayedPlayerRemovalService {
                 sessionId,
                 removalDelay.getSeconds());
 
-        playerDisconnectionService.cancelReady(playerKey);
+        if (roomOwnership.owns(joinCode)) {
+            playerDisconnectionService.cancelReady(playerKey);
+        }
 
         final ScheduledFuture<?> future = taskScheduler.schedule(
                 () -> {
-                    executePlayerRemoval(playerKey, sessionId, reason);
+                    if (roomOwnership.owns(joinCode)) {
+                        executePlayerRemoval(playerKey, sessionId, reason);
+                    }
                     stompSessionManager.removeSession(sessionId);
                 },
                 Instant.now().plus(removalDelay));
@@ -79,6 +87,9 @@ public class DelayedPlayerRemovalService {
      * 세션 매핑 정리까지 건너뛰게 된다.
      */
     private boolean isRemovalSchedulable(String joinCode) {
+        if (!roomOwnership.owns(joinCode)) {
+            return roomOwnership.hasLiveOwner(joinCode);
+        }
         try {
             return roomService.isReadyState(joinCode);
         } catch (BusinessException e) {

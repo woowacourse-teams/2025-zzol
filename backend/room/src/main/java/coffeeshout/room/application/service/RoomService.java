@@ -156,6 +156,13 @@ public class RoomService {
         return room.pickRouletteWinner(room.findPlayer(new PlayerName(hostName)), new Roulette(new RoulettePicker()));
     }
 
+    public Winner pickRouletteWinnerIfOwned(String joinCode, String hostName) {
+        if (!roomOwnership.owns(joinCode)) {
+            return null;
+        }
+        return pickRouletteWinner(joinCode, hostName);
+    }
+
     public String generateRandomNicknameForGuest(String joinCode) {
         final Room room = roomQueryService.getByJoinCode(new JoinCode(joinCode));
         final Set<String> existingNames = room.getPlayers().stream()
@@ -276,7 +283,10 @@ public class RoomService {
         eventPublisher.publishEvent(new RouletteShownEvent(event.joinCode(), roomState));
     }
 
-    public void spinRoulette(RouletteSpinEvent event) {
+    public void spinRoulette(RouletteSpinEvent spinEvent) {
+        final RouletteSpinEvent event = spinEvent.winner() != null
+                ? spinEvent
+                : spinEvent.withWinner(pickRouletteWinner(spinEvent.joinCode(), spinEvent.hostName()));
         final JoinCode joinCode = new JoinCode(event.joinCode());
         if (!roomCommandService.finishRoulette(joinCode)) {
             log.info("JoinCode[{}] 이미 끝난 룰렛이라 스핀 이벤트를 건너뜀: eventId={}", event.joinCode(), event.eventId());

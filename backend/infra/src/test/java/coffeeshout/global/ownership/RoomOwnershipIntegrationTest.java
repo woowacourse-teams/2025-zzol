@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.mock.env.MockEnvironment;
 
 class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
@@ -27,8 +28,8 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
     void setUp() {
         final RoomOwnershipProperties properties =
                 new RoomOwnershipProperties(LEASE_TTL, Duration.ofSeconds(10), Duration.ofHours(1));
-        mine = new RoomOwnership(stringRedisTemplate, properties);
-        others = new RoomOwnership(stringRedisTemplate, properties);
+        mine = new RoomOwnership(stringRedisTemplate, properties, new MockEnvironment());
+        others = new RoomOwnership(stringRedisTemplate, properties, new MockEnvironment());
         joinCode = UUID.randomUUID().toString();
     }
 

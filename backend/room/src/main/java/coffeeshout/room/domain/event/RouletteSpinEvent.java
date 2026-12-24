@@ -11,4 +11,8 @@ public record RouletteSpinEvent(String eventId, Instant timestamp, String joinCo
     public RouletteSpinEvent(String joinCode, String hostName, Winner winner) {
         this(UUID.randomUUID().toString(), Instant.now(), joinCode, hostName, winner);
     }
+
+    public RouletteSpinEvent withWinner(Winner pickedWinner) {
+        return new RouletteSpinEvent(eventId, timestamp, joinCode, hostName, pickedWinner);
+    }
 }

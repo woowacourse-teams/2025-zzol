@@ -19,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.mock.env.MockEnvironment;
 
 class RoomInboxIntegrationTest extends InfraModuleIntegrationTest {
 
@@ -48,7 +49,8 @@ class RoomInboxIntegrationTest extends InfraModuleIntegrationTest {
         new RoomOwnership(
                         stringRedisTemplate,
                         new RoomOwnershipProperties(
-                                Duration.ofMinutes(10), Duration.ofSeconds(10), Duration.ofHours(1)))
+                                Duration.ofMinutes(10), Duration.ofSeconds(10), Duration.ofHours(1)),
+                        new MockEnvironment())
                 .claim(others);
     }
 

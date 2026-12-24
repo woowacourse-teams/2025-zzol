@@ -1,14 +1,17 @@
 package coffeeshout.room.infra.websocket;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.service.RoomService;
 import coffeeshout.websocket.StompSessionManager;
 import java.time.Duration;
@@ -43,6 +46,9 @@ class DelayedPlayerRemovalServiceTest {
     @SuppressWarnings("rawtypes")
     private ScheduledFuture scheduledFuture;
 
+    @Mock
+    private RoomOwnership roomOwnership;
+
     private DelayedPlayerRemovalService delayedPlayerRemovalService;
 
     private final String playerKey = "ABC23:김철수";
@@ -51,8 +57,14 @@ class DelayedPlayerRemovalServiceTest {
 
     @BeforeEach
     void setUp() {
+        lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
         delayedPlayerRemovalService = new DelayedPlayerRemovalService(
-                taskScheduler, TEST_REMOVAL_DELAY, playerDisconnectionService, sessionManager, roomService);
+                taskScheduler,
+                TEST_REMOVAL_DELAY,
+                playerDisconnectionService,
+                sessionManager,
+                roomService,
+                roomOwnership);
     }
 
     @Nested
@@ -167,6 +179,49 @@ class DelayedPlayerRemovalServiceTest {
             delayedPlayerRemovalService.cancelScheduledRemoval("없는플레이어");
 
             then(scheduledFuture).should(never()).cancel(false);
+        }
+    }
+
+    @Nested
+    class 소유하지_않은_인스턴스 {
+
+        @BeforeEach
+        void setUp() {
+            given(roomOwnership.owns("ABC23")).willReturn(false);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 소유자가_살아_있으면_재접속_유예를_위해_예약하지만_방은_바꾸지_않는다() {
+            // given
+            given(roomOwnership.hasLiveOwner("ABC23")).willReturn(true);
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            // when
+            delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
+
+            // then
+            then(playerDisconnectionService).should(never()).cancelReady(any());
+            then(playerDisconnectionService).should(never()).handlePlayerDisconnection(any(), any(), any());
+            then(sessionManager).should().removeSession(sessionId);
+        }
+
+        @Test
+        void 소유자가_없으면_세션_매핑을_즉시_제거한다() {
+            // given
+            given(roomOwnership.hasLiveOwner("ABC23")).willReturn(false);
+
+            // when
+            delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
+
+            // then
+            then(taskScheduler).should(never()).schedule(any(Runnable.class), any(Instant.class));
+            then(sessionManager).should().removeSession(sessionId);
         }
     }
 

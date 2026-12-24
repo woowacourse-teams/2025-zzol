@@ -56,7 +56,12 @@
       │
       ▼
 [Application Service → Domain → Notifier]
-  도메인 처리 후 WebSocket 브로드캐스트
+  도메인 처리 후 LoggingSimpMessagingTemplate으로 알림
+      │
+      ▼
+[OutboundRelay (ADR-0041)]
+  상태 알림·사용자 큐: room:outbound 스트림 / 일시 알림: room:outbound:transient Pub/Sub
+  모든 인스턴스가 받아 deliverLocally로 자기 브로커에 넣는다 → 그 인스턴스에 붙은 클라이언트
 ```
 
 ### StreamPublisher & Consumer 구조

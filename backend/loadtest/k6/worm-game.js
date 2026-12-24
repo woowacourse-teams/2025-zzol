@@ -3,7 +3,7 @@ import { sleep } from 'k6';
 import { Counter, Rate, Trend } from 'k6/metrics';
 import { clearInterval, clearTimeout, setInterval, setTimeout } from 'k6/timers';
 import { createRoom, joinRoom } from './lib/room-api.js';
-import { compareSnapshots, connectValkey, instanceName, readApp, snapshotServers } from './lib/server-stats.js';
+import { compareSnapshots, connectValkey, instanceName, readApp, resetValkeyStats, snapshotServers } from './lib/server-stats.js';
 import { openStomp } from './lib/stomp.js';
 import { buildReport } from './lib/summary.js';
 
@@ -92,6 +92,7 @@ function roomTarget(roomIndex) {
 }
 
 export async function setup() {
+  await resetValkeyStats(valkey);
   const before = await snapshotServers(TARGETS, valkey);
   const rooms = [];
   for (let roomIndex = 0; roomIndex < ROOMS; roomIndex++) {

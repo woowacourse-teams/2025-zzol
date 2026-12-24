@@ -53,9 +53,18 @@ services:
 
   valkey:
     image: valkey/valkey:8
-    command: valkey-server --save "" --appendonly no
+    command: valkey-server --save "" --appendonly no --latency-monitor-threshold 1
     cpus: ${VALKEY_CPUS:-1}
-    mem_limit: 512m
+    mem_limit: ${VALKEY_MEMORY:-512m}
+
+  valkey-latency:
+    image: valkey/valkey:8
+    profiles: ["probe"]
+    command: valkey-cli -h valkey --latency-history -i 10
+    depends_on:
+      - valkey
+    cpus: 0.5
+    mem_limit: 64m
 
   app1:
     <<: *app
@@ -77,10 +86,20 @@ services:
       app1:
         condition: service_healthy
 
+  app3:
+    <<: *app
+    hostname: app3
+    profiles: ["three"]
+    ports:
+      - "18083:8080"
+    depends_on:
+      app2:
+        condition: service_healthy
+
   nginx:
     image: nginx:1.30.2
     volumes:
-      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/${NGINX_CONF:-default.conf}:/etc/nginx/conf.d/default.conf:ro
       - ../docker/nginx/conf/proxy-http.inc:/etc/nginx/prod/proxy-http.inc:ro
       - ../docker/nginx/conf/proxy-ws.inc:/etc/nginx/prod/proxy-ws.inc:ro
     ports:
@@ -103,6 +122,7 @@ services:
       VALKEY_ADDR: ${VALKEY_ADDR:-valkey:6379}
       ROOMS: ${ROOMS:-2}
       PLAYERS: ${PLAYERS:-4}
+      INSTANCES: ${INSTANCES:-2}
       DURATION: ${DURATION:-60s}
       LABEL: ${LABEL:-current}
     volumes:

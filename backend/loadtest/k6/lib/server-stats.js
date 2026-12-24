@@ -22,9 +22,19 @@ export function readApp(baseUrl) {
   };
 }
 
+function parseLatencyPercentiles(value) {
+  const percentiles = {};
+  for (const part of value.split(',')) {
+    const [name, micros] = part.split('=');
+    percentiles[name] = Number(micros);
+  }
+  return percentiles;
+}
+
 function parseInfo(text) {
   const fields = {};
   const commandCalls = {};
+  const commandLatencyMicros = {};
   for (const line of text.split('\r\n')) {
     const colon = line.indexOf(':');
     if (colon < 0) {
@@ -34,24 +44,48 @@ function parseInfo(text) {
     const value = line.slice(colon + 1);
     if (key.startsWith('cmdstat_')) {
       commandCalls[key.slice('cmdstat_'.length)] = Number(/calls=(\d+)/.exec(value)[1]);
+    } else if (key.startsWith('latency_percentiles_usec_')) {
+      commandLatencyMicros[key.slice('latency_percentiles_usec_'.length)] = parseLatencyPercentiles(value);
     } else {
       fields[key] = value;
     }
   }
-  return { fields, commandCalls };
+  return { fields, commandCalls, commandLatencyMicros };
 }
 
 export function connectValkey(address) {
   return address ? new redis.Client(`redis://${address}`) : null;
 }
 
+export async function resetValkeyStats(client) {
+  if (client) {
+    await client.sendCommand('CONFIG', 'RESETSTAT');
+    await client.sendCommand('LATENCY', 'RESET');
+  }
+}
+
+async function latencySpikes(client) {
+  const events = await client.sendCommand('LATENCY', 'LATEST');
+  return events.map(([event, , latestMs, maxMs]) => ({ event, latestMs, maxMs })).sort((a, b) => b.maxMs - a.maxMs);
+}
+
 export async function readValkey(client) {
   if (!client) {
     return null;
   }
-  const { fields, commandCalls } = parseInfo(await client.sendCommand('INFO', 'everything'));
+  const { fields, commandCalls, commandLatencyMicros } = parseInfo(await client.sendCommand('INFO', 'everything'));
   return {
     cpuSeconds: Number(fields.used_cpu_sys) + Number(fields.used_cpu_user),
+    mainThreadCpuSeconds: Number(fields.used_cpu_sys_main_thread) + Number(fields.used_cpu_user_main_thread),
+    eventLoopBusyMicros: Number(fields.eventloop_duration_sum),
+    eventLoopCommandMicros: Number(fields.eventloop_duration_cmd_sum),
+    eventLoopCycles: Number(fields.eventloop_cycles),
+    connectionsReceived: Number(fields.total_connections_received),
+    connectedClients: Number(fields.connected_clients),
+    outputBufferDisconnections: Number(fields.client_output_buffer_limit_disconnections || 0),
+    peakMemoryMb: Number(fields.used_memory_peak) / BYTES_PER_MB,
+    commandLatencyMicros,
+    latencySpikes: await latencySpikes(client),
     commandsProcessed: Number(fields.total_commands_processed),
     netInputMb: Number(fields.total_net_input_bytes) / BYTES_PER_MB,
     netOutputMb: Number(fields.total_net_output_bytes) / BYTES_PER_MB,
@@ -86,11 +120,24 @@ export function compareSnapshots(before, after) {
     return { windowSeconds, apps, valkey: null };
   }
   const commands = after.valkey.commandsProcessed - before.valkey.commandsProcessed;
+  const eventLoopBusyMicros = after.valkey.eventLoopBusyMicros - before.valkey.eventLoopBusyMicros;
+  const eventLoopCycles = after.valkey.eventLoopCycles - before.valkey.eventLoopCycles;
+  const connections = after.valkey.connectionsReceived - before.valkey.connectionsReceived;
   return {
     windowSeconds,
     apps,
     valkey: {
       cpuSeconds: after.valkey.cpuSeconds - before.valkey.cpuSeconds,
+      mainThreadCpuSeconds: after.valkey.mainThreadCpuSeconds - before.valkey.mainThreadCpuSeconds,
+      eventLoopBusyRatio: eventLoopBusyMicros / 1e6 / windowSeconds,
+      eventLoopCommandRatio: (after.valkey.eventLoopCommandMicros - before.valkey.eventLoopCommandMicros) / 1e6 / windowSeconds,
+      eventLoopAvgCycleMicros: eventLoopCycles > 0 ? eventLoopBusyMicros / eventLoopCycles : 0,
+      connectionsPerSecond: connections / windowSeconds,
+      connectedClientsAtEnd: after.valkey.connectedClients,
+      outputBufferDisconnections: after.valkey.outputBufferDisconnections - before.valkey.outputBufferDisconnections,
+      peakMemoryMb: after.valkey.peakMemoryMb,
+      commandLatencyMicros: after.valkey.commandLatencyMicros,
+      latencySpikes: after.valkey.latencySpikes,
       commands,
       commandsPerSecond: commands / windowSeconds,
       netInputMb: after.valkey.netInputMb - before.valkey.netInputMb,

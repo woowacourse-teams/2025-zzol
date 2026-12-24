@@ -1,4 +1,5 @@
 const TOP_VALKEY_COMMANDS = 15;
+const LATENCY_COMMANDS = ['evalsha', 'xadd', 'publish', 'xread', 'pexpire', 'hello'];
 
 function fixed(value, digits = 1) {
   return value === undefined || value === null || Number.isNaN(value) ? '-' : Number(value).toFixed(digits);
@@ -56,6 +57,26 @@ function serverSection(data, comparison, instanceNames) {
   lines.push(
     `valkey   cpu ${fixed(valkey.cpuSeconds, 2)}s, ${valkey.commands} commands (${fixed(valkey.commandsPerSecond, 0)}/s), ` +
       `net in/out ${fixed(valkey.netInputMb, 2)}/${fixed(valkey.netOutputMb, 2)} MB, memory ${fixed(valkey.usedMemoryMbAtEnd)} MB`,
+  );
+  lines.push(
+    `valkey   main thread busy ${fixed(valkey.eventLoopBusyRatio * 100, 1)}% (commands ${fixed(valkey.eventLoopCommandRatio * 100, 1)}%), ` +
+      `main thread cpu ${fixed(valkey.mainThreadCpuSeconds, 2)}s, avg loop cycle ${fixed(valkey.eventLoopAvgCycleMicros, 0)}us, ` +
+      `new connections ${fixed(valkey.connectionsPerSecond, 1)}/s, clients ${valkey.connectedClientsAtEnd}, ` +
+      `peak memory ${fixed(valkey.peakMemoryMb)} MB, output buffer disconnections ${valkey.outputBufferDisconnections}`,
+  );
+  lines.push('-- valkey server-side latency (us)   p50     p99   p99.9');
+  for (const command of LATENCY_COMMANDS) {
+    const p = valkey.commandLatencyMicros[command];
+    if (p) {
+      lines.push(`${command.padEnd(30)}${[p.p50, p.p99, p['p99.9']].map((x) => fixed(x, 0).padStart(8)).join('')}`);
+    }
+  }
+  lines.push(
+    `valkey latency spikes over 1ms: ${
+      valkey.latencySpikes.length === 0
+        ? 'none'
+        : valkey.latencySpikes.map(({ event, maxMs }) => `${event} max ${maxMs}ms`).join(', ')
+    }`,
   );
   lines.push(
     `valkey top commands: ${valkey.commandCalls

@@ -98,6 +98,13 @@ redis:
           core-size: 1
           max-size: 1
           queue-capacity: 128
+      "[room:outbound]":
+        max-length: 2000
+        batch-size: 100
+        thread-pool:
+          core-size: 1
+          max-size: 1
+          queue-capacity: 1024
       "[cardgame:select]":
         thread-pool:
           core-size: 1
@@ -191,6 +198,9 @@ room-ownership:
   lease-ttl: 10m
   renew-interval: 10s
   epoch-ttl: 1h
+  forwarding:
+    connect-timeout: 1s
+    request-timeout: 10s
 
 outbox:
   relay:

@@ -25,7 +25,8 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        final RoomOwnershipProperties properties = new RoomOwnershipProperties(LEASE_TTL, Duration.ofSeconds(10));
+        final RoomOwnershipProperties properties =
+                new RoomOwnershipProperties(LEASE_TTL, Duration.ofSeconds(10), Duration.ofHours(1));
         mine = new RoomOwnership(stringRedisTemplate, properties);
         others = new RoomOwnership(stringRedisTemplate, properties);
         joinCode = UUID.randomUUID().toString();
@@ -59,6 +60,19 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
                 softly.assertThat(claimed).isFalse();
                 softly.assertThat(mine.owns(joinCode)).isFalse();
             });
+        }
+
+        @Test
+        void 잡을_때마다_소유_세대가_하나씩_오른다() {
+            // given
+            mine.claim(joinCode);
+            mine.release(joinCode);
+
+            // when
+            others.claim(joinCode);
+
+            // then
+            assertThat(stringRedisTemplate.opsForValue().get(세대_키())).isEqualTo("2");
         }
 
         @Test
@@ -140,6 +154,24 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
+        void 임대가_없는_사이_다른_인스턴스가_잡았다_반납했으면_다시_잡지_않는다() {
+            // given
+            mine.claim(joinCode);
+            임대가_만료된다();
+            others.claim(joinCode);
+            others.release(joinCode);
+
+            // when
+            mine.renewLeases();
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(mine.owns(joinCode)).isFalse();
+                softly.assertThat(stringRedisTemplate.hasKey(임대_키())).isFalse();
+            });
+        }
+
+        @Test
         void 다른_인스턴스가_이어받았으면_소유를_내려놓는다() {
             // given
             mine.claim(joinCode);
@@ -164,5 +196,9 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
     private String 임대_키() {
         return "room:owner:" + joinCode;
+    }
+
+    private String 세대_키() {
+        return "room:owner-epoch:" + joinCode;
     }
 }

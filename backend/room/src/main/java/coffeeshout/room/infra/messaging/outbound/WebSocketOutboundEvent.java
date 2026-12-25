@@ -2,11 +2,12 @@ package coffeeshout.room.infra.messaging.outbound;
 
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.websocket.outbound.OutboundMessage;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.UUID;
 
 public record WebSocketOutboundEvent(
-        String eventId, Instant timestamp, String destination, String user, byte[] payload, String contentType)
+        String eventId, Instant timestamp, String destination, String user, String payload, String contentType)
         implements BaseEvent {
 
     public static WebSocketOutboundEvent from(OutboundMessage message) {
@@ -15,11 +16,11 @@ public record WebSocketOutboundEvent(
                 Instant.now(),
                 message.destination(),
                 message.user(),
-                message.payload(),
+                new String(message.payload(), StandardCharsets.UTF_8),
                 message.contentType());
     }
 
     public OutboundMessage toMessage() {
-        return new OutboundMessage(destination, user, payload, contentType);
+        return new OutboundMessage(destination, user, payload.getBytes(StandardCharsets.UTF_8), contentType);
     }
 }

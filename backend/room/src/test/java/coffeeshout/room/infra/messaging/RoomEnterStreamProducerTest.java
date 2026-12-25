@@ -10,7 +10,6 @@ import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.event.RoomJoinEvent;
-import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.repository.RoomRepository;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -56,13 +55,9 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
                         Room updatedRoom = roomRepository
                                 .findByJoinCode(new JoinCode(joinCode))
                                 .orElseThrow();
-                        Player result = updatedRoom.getPlayers().stream()
-                                .filter(player ->
-                                        playerName.equals(player.getName().value()))
-                                .findFirst()
-                                .orElseThrow(() -> new IllegalStateException("플레이어가 추가되지 않음"));
-
-                        assertThat(result.getName().value()).isEqualTo(playerName);
+                        assertThat(updatedRoom.getPlayers())
+                                .extracting(player -> player.getName().value())
+                                .contains(playerName);
                     });
         }
 

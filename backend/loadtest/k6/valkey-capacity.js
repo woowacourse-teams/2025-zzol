@@ -25,9 +25,9 @@ const OUTBOUND_MAX_LENGTH = '2000';
 const TRANSIENT_CHANNEL = 'room:outbound:transient';
 const OUTBOUND_STREAM = 'room:outbound';
 
-const DELTA_BYTES = 1850;
-const SNAPSHOT_BYTES = 170000;
-const OUTBOUND_BYTES = 1500;
+const DELTA_BYTES = 1580;
+const SNAPSHOT_BYTES = 142000;
+const OUTBOUND_BYTES = 1250;
 
 const INBOX_SCRIPT = `
 local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[1], '*', unpack(ARGV, 3))

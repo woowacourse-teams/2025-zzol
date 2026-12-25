@@ -138,9 +138,9 @@ TARGETS=http://app1:8080,http://app2:8080,http://app3:8080 ROUTING=lb ROOMS=40 P
 | 흉내 내는 것 | 초당 | 크기 |
 | --- | --- | --- |
 | 조향 입력(입력 스트림 Lua `EVALSHA`) | 90 | 약 330B |
-| 델타(`PUBLISH room:outbound:transient`) | 20 | 1,850B |
-| 주기 스냅샷(같은 채널) | 0.1 | 170KB |
-| 일반 알림(`XADD room:outbound`) | 0.75 | 1,500B |
+| 델타(`PUBLISH room:outbound:transient`) | 20 | 1,580B |
+| 주기 스냅샷(같은 채널) | 0.1 | 142KB |
+| 일반 알림(`XADD room:outbound`) | 0.75 | 1,250B |
 | 인스턴스별 입력 스트림 읽기 | 쉬지 않음 | `XREAD COUNT 100 BLOCK 100`, 자기 몫의 방 키 전부 |
 
 구독자는 k6 확장에 `SUBSCRIBE`가 없어서 `valkey-cli` 컨테이너로 인스턴스 수만큼 띄운다.

@@ -98,8 +98,8 @@ class RoomCommandServiceHostPromotionTest {
         }
 
         @Test
-        @DisplayName("마지막 플레이어(호스트)가 떠나 방이 비면 삭제만 하고 호스트 변경 이벤트는 발행하지 않는다")
-        void 마지막_플레이어가_떠나_방이_비면_이벤트를_발행하지_않는다() {
+        @DisplayName("마지막 플레이어(호스트)가 떠나 방이 비면 방을 삭제하고, 호스트 변경이 아니라 방 삭제 이벤트를 발행한다")
+        void 마지막_플레이어가_떠나_방이_비면_방_삭제_이벤트를_발행한다() {
             // given — 호스트 혼자 남은 방
             final Room soloRoom = new Room(JOIN_CODE, HOST, 0.7);
             given(roomQueryService.getByJoinCode(JOIN_CODE)).willReturn(soloRoom);
@@ -110,7 +110,10 @@ class RoomCommandServiceHostPromotionTest {
             // then
             assertThat(removed).isTrue();
             then(roomRepository).should().deleteByJoinCode(JOIN_CODE);
-            verifyNoInteractions(streamPublisher);
+            final ArgumentCaptor<RoomLifecycleEvent.Removed> captor =
+                    ArgumentCaptor.forClass(RoomLifecycleEvent.Removed.class);
+            then(streamPublisher).should().publish(eq(RoomStreamKey.BROADCAST), captor.capture());
+            assertThat(captor.getValue().joinCode()).isEqualTo(JOIN_CODE.getValue());
         }
 
         @Test

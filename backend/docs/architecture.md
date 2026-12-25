@@ -97,7 +97,7 @@ L0  순수      :common                                     ← Spring 무관
 | `nickname/`   | ProfanityChecker, WordPicker, 닉네임 제출·검열 이벤트                |
 | `outbox/`     | OutboxSavedEvent, OutboxStatus                            |
 | `persistence/` | LikePattern                                              |
-| `redis/`      | BaseEvent, WorkQueueEvent, StreamKey 인터페이스                 |
+| `redis/`      | BaseEvent, RoomScopedEvent, WorkQueueEvent, StreamKey 인터페이스 |
 
 `:infra` 모듈이 담는 것:
 
@@ -109,6 +109,7 @@ L0  순수      :common                                     ← Spring 무관
 | `metric/`    | HTTP·Redis Stream Micrometer 메트릭 수집             |
 | `outbox/`    | Transactional Outbox (이벤트 유실 방지)                |
 | `lock/`      | Redisson 기반 분산 락                                |
+| `ownership/` | 방 소유 임대 (ADR-0041)                             |
 | `health/`    | Spring Actuator 헬스 인디케이터                        |
 | `trace/`     | 관측에 프로파일 태그를 붙이는 ProfileObservationFilter        |
 
@@ -179,6 +180,7 @@ L0  순수      :common                                     ← Spring 무관
 | `MAX-1024` | `WebServerGracefulShutdownLifecycle` | HTTP 요청 드레인 | Spring Boot |
 | `MAX-2048` | `WebServerStartStopLifecycle` | 웹서버 stop | Spring Boot |
 | `1024` | `RedisStreamContainerRegistry` | Stream 폴러 정지 | **우리** (`:infra`) |
+| `1024` | `RoomInboxReader` | 방 입력 스트림 읽기 정지 | **우리** (`:infra`) |
 | `512` | `RedisStreamLagMetricService` | XLEN 게이지 소등 | **우리** (`:infra`) |
 | `0` | `LettuceConnectionFactory` | Redis 커넥션 정지 | spring-data-redis |
 

@@ -1,6 +1,6 @@
 package coffeeshout.minigame.event;
 
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -11,7 +11,7 @@ import java.util.UUID;
  * {@code :game}에 시작을 위임한다.
  */
 public record StartMiniGameCommandEvent(String eventId, Instant timestamp, String joinCode, String hostName)
-        implements BaseEvent {
+        implements RoomScopedEvent {
 
     public StartMiniGameCommandEvent(String joinCode, String hostName) {
         this(UUID.randomUUID().toString(), Instant.now(), joinCode, hostName);

@@ -2,7 +2,9 @@ package coffeeshout.room.application.service;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
-import coffeeshout.global.outbox.OutboxEventRecorder;
+import coffeeshout.global.exception.GlobalErrorCode;
+import coffeeshout.global.exception.custom.SystemException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.port.RoomEntityRepository;
@@ -45,7 +47,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 @Service
 @RequiredArgsConstructor
@@ -64,7 +65,7 @@ public class RoomService {
     private final RoomEntityRepository roomEntityRepository;
     private final RoulettePersistenceService roulettePersistenceService;
     private final RouletteService rouletteService;
-    private final OutboxEventRecorder outboxEventRecorder;
+    private final RoomOwnership roomOwnership;
     private final StreamPublisher streamPublisher;
     private final ApplicationEventPublisher eventPublisher;
     private final UserProfileService userProfileService;
@@ -73,7 +74,6 @@ public class RoomService {
     @Value("${room.event.timeout:PT5S}")
     private Duration eventTimeout;
 
-    @Transactional
     public RoomCreateResult createRoom(String hostName) {
         playerNameValidator.validate(new PlayerName(hostName));
         final Room room = doCreateRoom(hostName, null);
@@ -81,7 +81,6 @@ public class RoomService {
         return new RoomCreateResult(room, token);
     }
 
-    @Transactional
     public RoomCreateResult createRoom(AuthenticatedUser authUser) {
         final String nickname =
                 userProfileService.findById(authUser.userId()).getNickname().value();
@@ -92,20 +91,31 @@ public class RoomService {
 
     private Room doCreateRoom(String resolvedName, Long userId) {
         final JoinCode joinCode = joinCodeGenerator.generate();
-        final Room room = roomCommandService.saveIfAbsentRoom(
-                joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
-        final BaseEvent event = new RoomLifecycleEvent.Created(resolvedName, joinCode.getValue());
-
-        outboxEventRecorder.record(RoomStreamKey.BROADCAST, event);
-        qrCodeService.generateQrCodeAsync(joinCode.getValue());
         saveRoomEntity(joinCode.getValue());
+        claimOwnership(joinCode);
 
-        log.info(
-                "방 생성 이벤트 처리 완료 (DB 저장): eventId={}, joinCode={}, hostName={}",
-                event.eventId(),
-                joinCode.getValue(),
-                resolvedName);
+        final BaseEvent event = new RoomLifecycleEvent.Created(resolvedName, joinCode.getValue());
+        final Room room;
+        try {
+            room = roomCommandService.saveIfAbsentRoom(
+                    joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
+            streamPublisher.publish(RoomStreamKey.BROADCAST, event);
+        } catch (RuntimeException e) {
+            roomCommandService.delete(joinCode);
+            roomOwnership.release(joinCode.getValue());
+            throw e;
+        }
+        qrCodeService.generateQrCodeAsync(joinCode.getValue());
+
+        log.info("방 생성 완료: eventId={}, joinCode={}, hostName={}", event.eventId(), joinCode.getValue(), resolvedName);
         return room;
+    }
+
+    private void claimOwnership(JoinCode joinCode) {
+        if (!roomOwnership.claim(joinCode.getValue())) {
+            throw new SystemException(
+                    GlobalErrorCode.INTERNAL_SERVER_ERROR, "다른 인스턴스가 이미 소유한 방입니다: " + joinCode.getValue());
+        }
     }
 
     public CompletableFuture<RoomEnterResult> enterRoomAsync(String joinCode, String guestName) {
@@ -126,6 +136,12 @@ public class RoomService {
     }
 
     private CompletableFuture<Room> doEnterRoomAsync(String joinCode, String resolvedName, Long userId) {
+        try {
+            roomQueryService.getByJoinCode(new JoinCode(joinCode));
+        } catch (RuntimeException e) {
+            return CompletableFuture.failedFuture(e);
+        }
+
         final RoomJoinEvent event = new RoomJoinEvent(joinCode, resolvedName, userId);
         return processEventAsync(
                 event.eventId(),
@@ -138,6 +154,13 @@ public class RoomService {
     public Winner pickRouletteWinner(String joinCode, String hostName) {
         final Room room = roomQueryService.getByJoinCode(new JoinCode(joinCode));
         return room.pickRouletteWinner(room.findPlayer(new PlayerName(hostName)), new Roulette(new RoulettePicker()));
+    }
+
+    public Winner pickRouletteWinnerIfOwned(String joinCode, String hostName) {
+        if (!roomOwnership.owns(joinCode)) {
+            return null;
+        }
+        return pickRouletteWinner(joinCode, hostName);
     }
 
     public String generateRandomNicknameForGuest(String joinCode) {
@@ -230,13 +253,8 @@ public class RoomService {
         }
     }
 
-    public void createRoom(RoomLifecycleEvent.Created event) {
+    public void scheduleRoomRemoval(RoomLifecycleEvent.Created event) {
         log.info("JoinCode[{}] 방 생성 이벤트 처리 - 호스트 이름: {}", event.joinCode(), event.hostName());
-
-        roomCommandService.saveIfAbsentRoom(
-                new JoinCode(event.joinCode()),
-                new PlayerName(event.hostName()),
-                rouletteProperties.defaultAdjustmentWeight());
 
         delayedRoomRemovalService.scheduleRemoveRoom(new JoinCode(event.joinCode()));
     }
@@ -265,7 +283,10 @@ public class RoomService {
         eventPublisher.publishEvent(new RouletteShownEvent(event.joinCode(), roomState));
     }
 
-    public void spinRoulette(RouletteSpinEvent event) {
+    public void spinRoulette(RouletteSpinEvent spinEvent) {
+        final RouletteSpinEvent event = spinEvent.winner() != null
+                ? spinEvent
+                : spinEvent.withWinner(pickRouletteWinner(spinEvent.joinCode(), spinEvent.hostName()));
         final JoinCode joinCode = new JoinCode(event.joinCode());
         if (!roomCommandService.finishRoulette(joinCode)) {
             log.info("JoinCode[{}] 이미 끝난 룰렛이라 스핀 이벤트를 건너뜀: eventId={}", event.joinCode(), event.eventId());

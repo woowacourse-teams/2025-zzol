@@ -10,6 +10,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.global.redis.stream.StreamKey;
 import coffeeshout.global.redis.stream.StreamPublisher;
@@ -50,12 +51,20 @@ class SessionConnectEventListenerTest {
     @Mock
     private StompSessionManager sessionManager;
 
+    @Mock
+    private RoomOwnership roomOwnership;
+
     private SessionConnectEventListener listener;
 
     @BeforeEach
     void setUp() {
         listener = new SessionConnectEventListener(
-                webSocketMetricService, streamPublisher, roomQueryService, eventPublisher, sessionManager);
+                webSocketMetricService,
+                streamPublisher,
+                roomQueryService,
+                roomOwnership,
+                eventPublisher,
+                sessionManager);
     }
 
     private SessionConnectedEvent eventWith(String principalName) {
@@ -76,6 +85,20 @@ class SessionConnectEventListenerTest {
             verify(roomQueryService).getByJoinCode(any());
             verify(streamPublisher).publish(eq(RoomStreamKey.BROADCAST), any(BaseEvent.class));
             verify(webSocketMetricService).completeConnection("session-1");
+        }
+
+        @Test
+        void 방을_가진_인스턴스가_따로_있으면_방을_조회하지_않고_세션을_등록한다() {
+            // given
+            given(roomOwnership.hasLiveOwner("ABCD")).willReturn(true);
+            final SessionConnectedEvent event = eventWith("ABCD:홍길동");
+
+            // when
+            listener.handleSessionConnected(event);
+
+            // then
+            verify(roomQueryService, never()).getByJoinCode(any());
+            verify(streamPublisher).publish(eq(RoomStreamKey.BROADCAST), any(BaseEvent.class));
         }
     }
 

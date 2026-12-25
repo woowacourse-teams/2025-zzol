@@ -1,7 +1,7 @@
 package coffeeshout.blockstacking.domain.event;
 
 import coffeeshout.blockstacking.ui.request.BlockStackingProgressRequest;
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import java.time.Instant;
 import java.util.UUID;
 
@@ -14,7 +14,7 @@ public record BlockStackingCommandEvent(
         double stackTopX,
         double stackTopWidth,
         Instant timestamp)
-        implements BaseEvent {
+        implements RoomScopedEvent {
 
     public static BlockStackingCommandEvent of(
             String joinCode, String authenticatedPlayerName, BlockStackingProgressRequest request) {

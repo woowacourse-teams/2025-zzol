@@ -3,14 +3,19 @@ package coffeeshout.room.infra.messaging;
 import static coffeeshout.room.domain.QrCodeStatus.PENDING;
 import static coffeeshout.room.domain.QrCodeStatus.SUCCESS;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.times;
 
+import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.RoomService;
+import coffeeshout.room.domain.event.QrCodeStatusRequestedEvent;
 import coffeeshout.room.infra.messaging.handler.QrCodeSubscriptionHandler;
 import coffeeshout.room.ui.response.QrCodeStatusResponse;
 import coffeeshout.websocket.LoggingSimpMessagingTemplate;
@@ -38,12 +43,34 @@ class QrCodeSubscriptionHandlerTest {
     @Mock
     private LoggingSimpMessagingTemplate messagingTemplate;
 
+    @Mock
+    private RoomOwnership roomOwnership;
+
+    @Mock
+    private StreamPublisher streamPublisher;
+
     private QrCodeSubscriptionHandler qrCodeSubscriptionHandler;
 
     @BeforeEach
     void setUp() {
         final PathMatcher pathMatcher = new AntPathMatcher();
-        qrCodeSubscriptionHandler = new QrCodeSubscriptionHandler(roomService, messagingTemplate, pathMatcher);
+        lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
+        qrCodeSubscriptionHandler = new QrCodeSubscriptionHandler(
+                roomService, roomOwnership, streamPublisher, messagingTemplate, pathMatcher);
+    }
+
+    @Test
+    void 방을_가진_인스턴스가_따로_있으면_상태_전송을_그_인스턴스에_요청한다() {
+        // given
+        given(roomOwnership.owns("ABCD")).willReturn(false);
+        Message<byte[]> message = createSubscribeMessage("test-session-123", "/topic/room/ABCD/qr-code");
+
+        // when
+        qrCodeSubscriptionHandler.handleSubscribeQrCodeStatus(new SessionSubscribeEvent(this, message));
+
+        // then
+        then(streamPublisher).should().publish(eq(RoomStreamKey.BROADCAST), any(QrCodeStatusRequestedEvent.class));
+        then(roomService).should(never()).getQrCodeStatus(anyString());
     }
 
     @Test

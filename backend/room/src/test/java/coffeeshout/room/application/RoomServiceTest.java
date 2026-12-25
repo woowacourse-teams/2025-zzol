@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
@@ -96,6 +97,22 @@ class RoomServiceTest extends RoomModuleServiceTest {
                         .isEqualTo(result.room().getJoinCode().getValue());
                 softly.assertThat(claim.playerName()).isEqualTo("호스트");
                 softly.assertThat(claim.userId()).isNull();
+            });
+        }
+    }
+
+    @Nested
+    class 방_입장 {
+
+        @Test
+        void 이_인스턴스에_없는_방에_입장하면_기다리지_않고_바로_실패한다() {
+            // when
+            final CompletableFuture<RoomEnterResult> future = roomService.enterRoomAsync("ZZZZ", "게스트");
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(future).isCompletedExceptionally();
+                then(roomEventWaitManager).should(never()).registerWait(anyString());
             });
         }
     }
@@ -304,6 +321,22 @@ class RoomServiceTest extends RoomModuleServiceTest {
         then(roulettePersistenceService).should().saveRouletteResult(first);
         then(roulettePersistenceService).should(never()).saveRouletteResult(second);
         then(delayedRoomRemovalService).should(times(1)).scheduleRemoveFinishedRoom(joinCode);
+    }
+
+    @Test
+    void 당첨자_없이_들어온_스핀은_방을_가진_인스턴스가_당첨자를_뽑아_반영한다() {
+        // given
+        String hostName = "호스트";
+        Room createdRoom = roomService.createRoom(hostName).room();
+        JoinCode joinCode = createdRoom.getJoinCode();
+        joinGuest(joinCode, "게스트1");
+        ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
+
+        // when
+        roomService.spinRoulette(new RouletteSpinEvent(joinCode.getValue(), hostName, null));
+
+        // then
+        then(roulettePersistenceService).should().saveRouletteResult(argThat(event -> event.winner() != null));
     }
 
     @Test

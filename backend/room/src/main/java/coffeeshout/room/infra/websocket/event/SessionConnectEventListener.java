@@ -2,6 +2,7 @@ package coffeeshout.room.infra.websocket.event;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.RoomQueryService;
@@ -28,6 +29,7 @@ public class SessionConnectEventListener {
     private final WebSocketMetricService webSocketMetricService;
     private final StreamPublisher streamPublisher;
     private final RoomQueryService roomQueryService;
+    private final RoomOwnership roomOwnership;
     private final ApplicationEventPublisher eventPublisher;
     private final coffeeshout.websocket.StompSessionManager sessionManager;
 
@@ -78,7 +80,9 @@ public class SessionConnectEventListener {
 
     private void processPlayerConnection(String sessionId, String joinCode, String playerName) {
         try {
-            roomQueryService.getByJoinCode(new JoinCode(joinCode));
+            if (!roomOwnership.hasLiveOwner(joinCode)) {
+                roomQueryService.getByJoinCode(new JoinCode(joinCode));
+            }
             publishSessionRegisteredEvent(sessionId, joinCode, playerName);
         } catch (BusinessException e) {
             log.warn("플레이어 연결 실패: joinCode={}, playerName={}, error={}", joinCode, playerName, e.getMessage());

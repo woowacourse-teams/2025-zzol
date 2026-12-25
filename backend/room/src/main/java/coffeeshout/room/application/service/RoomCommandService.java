@@ -83,6 +83,7 @@ public class RoomCommandService {
 
         if (room.isEmpty()) {
             delete(joinCode);
+            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
             return true;
         }
 

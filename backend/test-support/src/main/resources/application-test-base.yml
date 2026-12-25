@@ -69,6 +69,13 @@ redisson:
   retry-interval: 500
 
 redis:
+  room-inbox:
+    max-length: 1000
+    batch-size: 100
+    block-timeout: 100ms
+    ttl: 10m
+    workers: 8
+    worker-queue-capacity: 1024
   stream:
     common-settings:
       max-length: 100
@@ -91,6 +98,13 @@ redis:
           core-size: 1
           max-size: 1
           queue-capacity: 128
+      "[room:outbound]":
+        max-length: 2000
+        batch-size: 100
+        thread-pool:
+          core-size: 1
+          max-size: 1
+          queue-capacity: 1024
       "[cardgame:select]":
         thread-pool:
           core-size: 1
@@ -179,6 +193,14 @@ user:
   email-crypto:
     encryption-key: "test-email-encryption-key-must-be-at-least-32-chars"
     hmac-key: "test-email-hmac-key-must-be-at-least-32-chars"
+
+room-ownership:
+  lease-ttl: 10m
+  renew-interval: 10s
+  epoch-ttl: 1h
+  forwarding:
+    connect-timeout: 1s
+    request-timeout: 10s
 
 outbox:
   relay:

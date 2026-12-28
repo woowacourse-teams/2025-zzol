@@ -7,9 +7,9 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
-import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.room.RoomEventStream;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.global.redis.stream.StreamRecordFields;
@@ -68,7 +68,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
     RoomRepository roomRepository;
 
     @Autowired
-    RoomOwnership roomOwnership;
+    RoomEventStreamFixture roomEventStreamFixture;
 
     @Autowired
     ObservationRegistry observationRegistry;
@@ -93,7 +93,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
         Room testRoom = RoomFixture.호스트_꾹이();
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
-        roomOwnership.claim(joinCode);
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);
     }
 
     /**

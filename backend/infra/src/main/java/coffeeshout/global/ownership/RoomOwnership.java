@@ -1,5 +1,6 @@
 package coffeeshout.global.ownership;
 
+import coffeeshout.global.redis.room.RoomEventStream;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.List;
@@ -9,20 +10,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.core.env.Environment;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 @Component
 public class RoomOwnership {
 
     private static final String KEY_PREFIX = "room:owner:";
-
-    private static final RedisScript<Long> RELEASE_SCRIPT = RedisScript.of("""
-            if redis.call('GET', KEYS[1]) == ARGV[1] then
-                return redis.call('DEL', KEYS[1])
-            end
-            return 0
-            """, Long.class);
 
     private static final String URL_SEPARATOR = "#";
 
@@ -75,7 +68,7 @@ public class RoomOwnership {
 
     public void release(String joinCode) {
         if (ownedJoinCodes.remove(joinCode)) {
-            stringRedisTemplate.execute(RELEASE_SCRIPT, List.of(key(joinCode)), instanceId());
+            stringRedisTemplate.delete(List.of(key(joinCode), RoomEventStream.key(joinCode)));
         }
     }
 

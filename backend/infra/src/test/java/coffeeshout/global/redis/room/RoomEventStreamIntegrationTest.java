@@ -49,6 +49,10 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         new RoomOwnership(
                         stringRedisTemplate, new RoomOwnershipProperties(Duration.ofMinutes(10)), new MockEnvironment())
                 .claim(others);
+        streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(mine));
+        streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(others));
+        await().atMost(Duration.ofSeconds(5))
+                .until(() -> consumer.eventIdsOf(mine).size() == 1);
     }
 
     @Test
@@ -59,10 +63,39 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         // then
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(stringRedisTemplate.opsForStream().size(RoomEventStream.key(mine)))
-                    .isEqualTo(1L);
+                    .isEqualTo(2L);
             softly.assertThat(stringRedisTemplate.getExpire(RoomEventStream.key(mine)))
                     .isPositive();
         });
+    }
+
+    @Test
+    void 비동기로_방을_열어도_만료_시간이_걸린다() {
+        // given
+        final String opened = UUID.randomUUID().toString();
+
+        // when
+        streamPublisher
+                .publishAsync(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(opened))
+                .join();
+
+        // then
+        assertThat(stringRedisTemplate.getExpire(RoomEventStream.key(opened))).isPositive();
+    }
+
+    @Test
+    void 열리지_않은_방의_이벤트는_스트림을_만들지_않는다() {
+        // given
+        final String unknown = UUID.randomUUID().toString();
+
+        // when
+        streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방_이벤트(unknown));
+        streamPublisher
+                .publishAsync(ROOM_STREAM, RoomScopedEventDummy.방_이벤트(unknown))
+                .join();
+
+        // then
+        assertThat(stringRedisTemplate.hasKey(RoomEventStream.key(unknown))).isFalse();
     }
 
     @Test
@@ -95,14 +128,14 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
 
         // then
         await().atMost(Duration.ofSeconds(5))
-                .until(() -> consumer.eventIdsOf(mine).size() == events.size());
-        assertThat(consumer.eventIdsOf(mine))
+                .until(() -> consumer.eventIdsOf(mine).size() == events.size() + 1);
+        assertThat(consumer.eventIdsOf(mine).stream().skip(1))
                 .containsExactlyElementsOf(
                         events.stream().map(RoomScopedEventDummy::eventId).toList());
     }
 
     @Test
-    void 방을_닫는_이벤트를_처리한_뒤로는_그_방의_입력을_읽지_않는다() {
+    void 방을_닫는_이벤트를_처리하면_스트림을_지우고_늦게_온_이벤트를_받지_않는다() {
         // given
         final RoomScopedEventDummy closing = RoomScopedEventDummy.방을_닫는_이벤트(mine);
         final RoomScopedEventDummy afterClose = RoomScopedEventDummy.방_이벤트(mine);
@@ -116,5 +149,6 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         await().during(QUIET_PERIOD)
                 .atMost(QUIET_PERIOD.multipliedBy(2))
                 .until(() -> !consumer.eventIdsOf(mine).contains(afterClose.eventId()));
+        assertThat(stringRedisTemplate.hasKey(RoomEventStream.key(mine))).isFalse();
     }
 }

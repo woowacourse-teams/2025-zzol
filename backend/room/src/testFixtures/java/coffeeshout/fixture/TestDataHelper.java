@@ -2,7 +2,6 @@ package coffeeshout.fixture;
 
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
-import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.room.application.port.RoomEntityRepository;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomState;
@@ -20,13 +19,15 @@ public class TestDataHelper {
 
     private final RoomRepository roomRepository;
     private final RoomEntityRepository roomEntityRepository;
-    private final RoomOwnership roomOwnership;
+    private final RoomEventStreamFixture roomEventStreamFixture;
 
     public TestDataHelper(
-            RoomRepository roomRepository, RoomEntityRepository roomEntityRepository, RoomOwnership roomOwnership) {
+            RoomRepository roomRepository,
+            RoomEntityRepository roomEntityRepository,
+            RoomEventStreamFixture roomEventStreamFixture) {
         this.roomRepository = roomRepository;
         this.roomEntityRepository = roomEntityRepository;
-        this.roomOwnership = roomOwnership;
+        this.roomEventStreamFixture = roomEventStreamFixture;
     }
 
     /**
@@ -60,7 +61,7 @@ public class TestDataHelper {
     }
 
     private Room saveOwnedRoom(Room room) {
-        roomOwnership.claim(room.getJoinCode().getValue());
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(room.getJoinCode().getValue());
         return roomRepository.save(room);
     }
 

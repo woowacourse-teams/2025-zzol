@@ -101,24 +101,6 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
                 softly.assertThat(others.claim(joinCode)).isTrue();
             });
         }
-
-        @Test
-        void 다른_인스턴스가_잡은_기록은_지우지_않는다() {
-            // given
-            mine.claim(joinCode);
-            소유_기록이_만료된다();
-            others.claim(joinCode);
-
-            // when
-            mine.release(joinCode);
-
-            // then
-            assertThat(mine.claim(joinCode)).isFalse();
-        }
-    }
-
-    private void 소유_기록이_만료된다() {
-        stringRedisTemplate.delete(소유_키());
     }
 
     private String 소유_키() {

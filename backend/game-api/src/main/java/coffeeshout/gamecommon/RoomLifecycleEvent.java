@@ -19,6 +19,11 @@ public sealed interface RoomLifecycleEvent extends RoomScopedEvent {
         public Created(String hostName, String joinCode) {
             this(UUID.randomUUID().toString(), Instant.now(), hostName, joinCode);
         }
+
+        @Override
+        public boolean opensRoom() {
+            return true;
+        }
     }
 
     /**

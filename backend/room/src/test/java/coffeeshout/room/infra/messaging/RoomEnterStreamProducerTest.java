@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import coffeeshout.RoomModuleIntegrationTest;
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
-import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.event.RoomJoinEvent;
@@ -23,7 +23,7 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
     RoomRepository roomRepository;
 
     @Autowired
-    RoomOwnership roomOwnership;
+    RoomEventStreamFixture roomEventStreamFixture;
 
     @Autowired
     StreamPublisher streamPublisher;
@@ -35,7 +35,7 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
         final Room testRoom = RoomFixture.호스트_꾹이();
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
-        roomOwnership.claim(joinCode);
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);
     }
 
     @Nested

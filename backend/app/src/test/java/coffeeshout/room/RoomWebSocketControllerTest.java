@@ -4,10 +4,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
-import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.domain.GameSessionRepository;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -64,14 +64,14 @@ class RoomWebSocketControllerTest extends WebSocketIntegrationTestSupport {
             @Autowired JoinCodeGenerator joinCodeGenerator,
             @Autowired StreamPublisher streamPublisher,
             @Autowired GameSessionRepository gameSessionRepository,
-            @Autowired RoomOwnership roomOwnership)
+            @Autowired RoomEventStreamFixture roomEventStreamFixture)
             throws Exception {
         joinCode = joinCodeGenerator.generate();
         testRoom = RoomFixture.호스트_꾹이(joinCode);
         host = testRoom.getHost();
 
         roomRepository.save(testRoom);
-        roomOwnership.claim(joinCode.getValue());
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode.getValue());
 
         // 새로운 독립 트랜잭션으로 DB에 저장 (비동기 이벤트 핸들러가 조회할 수 있도록)
         var txTemplate = new TransactionTemplate(transactionManager);

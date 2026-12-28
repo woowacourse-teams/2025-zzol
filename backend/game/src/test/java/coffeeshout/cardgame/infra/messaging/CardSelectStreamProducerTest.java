@@ -9,6 +9,7 @@ import coffeeshout.cardgame.domain.card.CardGameRandomDeckGenerator;
 import coffeeshout.cardgame.domain.event.SelectCardCommandEvent;
 import coffeeshout.cardgame.infra.CardGameStreamKey;
 import coffeeshout.fixture.CardGameFake;
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
@@ -41,6 +42,9 @@ class CardSelectStreamProducerTest extends GameModuleIntegrationTest {
     @Autowired
     RedisTemplate<String, Object> redisTemplate;
 
+    @Autowired
+    RoomEventStreamFixture roomEventStreamFixture;
+
     private JoinCode joinCode;
     private String cardGameStreamKey;
 
@@ -68,6 +72,7 @@ class CardSelectStreamProducerTest extends GameModuleIntegrationTest {
 
         joinCode = room.getJoinCode();
 
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode.getValue());
         cardGameStreamKey = RoomEventStream.key(joinCode.getValue());
     }
 

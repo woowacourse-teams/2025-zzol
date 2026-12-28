@@ -104,7 +104,7 @@ public class StreamPublisher {
      */
     public void publish(String redisKey, BaseEvent event) {
         if (event instanceof RoomScopedEvent roomEvent) {
-            roomEventPublisher.publish(roomEvent.joinCode(), toFields(event));
+            roomEventPublisher.publish(roomEvent, toFields(event));
             publishMetricService.countPublished(RoomEventStream.METRIC_STREAM);
             return;
         }
@@ -144,7 +144,7 @@ public class StreamPublisher {
         if (event instanceof RoomScopedEvent roomEvent) {
             final Map<String, String> fields = toFields(event);
             return publishAsync(
-                    RoomEventStream.METRIC_STREAM, () -> roomEventPublisher.publishAsync(roomEvent.joinCode(), fields));
+                    RoomEventStream.METRIC_STREAM, () -> roomEventPublisher.publishAsync(roomEvent, fields));
         }
         final String redisKey = key.getRedisKey();
         final MapRecord<String, String, String> record =

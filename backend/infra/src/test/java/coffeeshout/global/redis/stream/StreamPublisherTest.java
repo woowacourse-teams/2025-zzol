@@ -196,11 +196,13 @@ class StreamPublisherTest {
             // given
             final StreamPublisher publisher = publisher();
 
+            final RoomScopedEventDummy event = RoomScopedEventDummy.방_이벤트("ABCD");
+
             // when
-            publisher.publish(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));
+            publisher.publish(KEY, event);
 
             // then
-            verify(roomEventPublisher).publish(eq("ABCD"), anyMap());
+            verify(roomEventPublisher).publish(eq(event), anyMap());
             assertThat(meterRegistry
                             .counter(
                                     RedisStreamPublishMetricService.PUBLISHED_METRIC,
@@ -214,10 +216,11 @@ class StreamPublisherTest {
         void 비동기_발행도_방_입력_스트림으로_보내고_끝나면_future가_완료된다() {
             // given
             final StreamPublisher publisher = publisher();
-            given(roomEventPublisher.publishAsync(eq("ABCD"), anyMap())).willReturn(Mono.empty());
+            final RoomScopedEventDummy event = RoomScopedEventDummy.방_이벤트("ABCD");
+            given(roomEventPublisher.publishAsync(eq(event), anyMap())).willReturn(Mono.empty());
 
             // when
-            final CompletableFuture<Void> published = publisher.publishAsync(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));
+            final CompletableFuture<Void> published = publisher.publishAsync(KEY, event);
 
             // then
             assertThat(published).succeedsWithin(1, TimeUnit.SECONDS);

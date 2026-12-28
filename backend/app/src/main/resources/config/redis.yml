@@ -14,7 +14,7 @@ redis:
     max-length: 1000
     batch-size: 100
     block-timeout: 100ms
-    ttl: 10m
+    ttl: 70m
     workers: 8
     worker-queue-capacity: 1024
   stream:

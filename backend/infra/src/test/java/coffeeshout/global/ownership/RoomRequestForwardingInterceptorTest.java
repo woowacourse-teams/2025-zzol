@@ -6,6 +6,7 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.content;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.header;
+import static org.springframework.test.web.client.match.MockRestRequestMatchers.headerDoesNotExist;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.method;
 import static org.springframework.test.web.client.match.MockRestRequestMatchers.requestTo;
 import static org.springframework.test.web.client.response.MockRestResponseCreators.withException;
@@ -94,10 +95,11 @@ class RoomRequestForwardingInterceptorTest {
     }
 
     @Test
-    void 두_인스턴스가_모두_붙이는_CORS_헤더는_하나만_남는다() throws Exception {
+    void CORS_응답은_요청을_받은_인스턴스만_붙인다() throws Exception {
         // given
         owner.expect(requestTo(OWNER + "/rooms/ABCD/players"))
-                .andRespond(withStatus(HttpStatus.OK).header("Access-Control-Allow-Origin", ORIGIN));
+                .andExpect(headerDoesNotExist("Origin"))
+                .andRespond(withStatus(HttpStatus.OK));
 
         // when & then
         mockMvc.perform(get("/rooms/ABCD/players").header("Origin", ORIGIN))

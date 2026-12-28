@@ -16,8 +16,8 @@ import coffeeshout.global.metric.RedisStreamPublishMetricService;
 import coffeeshout.global.redis.config.RedisStreamProperties;
 import coffeeshout.global.redis.config.RedisStreamProperties.CommonSettings;
 import coffeeshout.global.redis.config.RedisStreamProperties.StreamConfig;
-import coffeeshout.global.redis.inbox.RoomInbox;
-import coffeeshout.global.redis.inbox.RoomInboxPublisher;
+import coffeeshout.global.redis.room.RoomEventPublisher;
+import coffeeshout.global.redis.room.RoomEventStream;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.context.ContextRegistry;
 import io.micrometer.context.ContextSnapshotFactory;
@@ -42,7 +42,7 @@ import reactor.core.publisher.Mono;
 
 class StreamPublisherTest {
 
-    private final RoomInboxPublisher roomInboxPublisher = mock(RoomInboxPublisher.class);
+    private final RoomEventPublisher roomEventPublisher = mock(RoomEventPublisher.class);
 
     private static final StreamKey KEY = () -> "room";
 
@@ -70,7 +70,7 @@ class StreamPublisherTest {
                 mock(StreamTracePropagator.class),
                 metricService,
                 ContextSnapshotFactory.builder().build(),
-                roomInboxPublisher);
+                roomEventPublisher);
     }
 
     private StreamPublisher publisherWithFailureNotificationExecutor(Executor failureNotificationExecutor) {
@@ -84,7 +84,7 @@ class StreamPublisherTest {
                 metricService,
                 ContextSnapshotFactory.builder().build(),
                 failureNotificationExecutor,
-                roomInboxPublisher);
+                roomEventPublisher);
     }
 
     private static Executor 작업을_거절하는_실행기() {
@@ -200,10 +200,12 @@ class StreamPublisherTest {
             publisher.publish(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));
 
             // then
-            verify(roomInboxPublisher).publish(eq("ABCD"), anyMap());
+            verify(roomEventPublisher).publish(eq("ABCD"), anyMap());
             assertThat(meterRegistry
                             .counter(
-                                    RedisStreamPublishMetricService.PUBLISHED_METRIC, "stream", RoomInbox.METRIC_STREAM)
+                                    RedisStreamPublishMetricService.PUBLISHED_METRIC,
+                                    "stream",
+                                    RoomEventStream.METRIC_STREAM)
                             .count())
                     .isEqualTo(1.0);
         }
@@ -212,7 +214,7 @@ class StreamPublisherTest {
         void 비동기_발행도_방_입력_스트림으로_보내고_끝나면_future가_완료된다() {
             // given
             final StreamPublisher publisher = publisher();
-            given(roomInboxPublisher.publishAsync(eq("ABCD"), anyMap())).willReturn(Mono.empty());
+            given(roomEventPublisher.publishAsync(eq("ABCD"), anyMap())).willReturn(Mono.empty());
 
             // when
             final CompletableFuture<Void> published = publisher.publishAsync(KEY, RoomScopedEventDummy.방_이벤트("ABCD"));

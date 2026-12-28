@@ -4,8 +4,8 @@ import coffeeshout.global.metric.RedisStreamPublishMetricService;
 import coffeeshout.global.redis.BaseEvent;
 import coffeeshout.global.redis.RoomScopedEvent;
 import coffeeshout.global.redis.config.RedisStreamProperties;
-import coffeeshout.global.redis.inbox.RoomInbox;
-import coffeeshout.global.redis.inbox.RoomInboxPublisher;
+import coffeeshout.global.redis.room.RoomEventPublisher;
+import coffeeshout.global.redis.room.RoomEventStream;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.context.ContextSnapshot;
@@ -49,7 +49,7 @@ public class StreamPublisher {
     private final RedisStreamPublishMetricService publishMetricService;
     private final ContextSnapshotFactory contextSnapshotFactory;
     private final Executor failureNotificationExecutor;
-    private final RoomInboxPublisher roomInboxPublisher;
+    private final RoomEventPublisher roomEventPublisher;
 
     @Autowired
     public StreamPublisher(
@@ -60,7 +60,7 @@ public class StreamPublisher {
             StreamTracePropagator streamTracePropagator,
             RedisStreamPublishMetricService publishMetricService,
             ContextSnapshotFactory contextSnapshotFactory,
-            RoomInboxPublisher roomInboxPublisher) {
+            RoomEventPublisher roomEventPublisher) {
         this(
                 stringRedisTemplate,
                 reactiveStringRedisTemplate,
@@ -70,7 +70,7 @@ public class StreamPublisher {
                 publishMetricService,
                 contextSnapshotFactory,
                 OFF_EVENT_LOOP,
-                roomInboxPublisher);
+                roomEventPublisher);
     }
 
     // 실패 알림을 넘길 곳을 바꿔 끼워, 넘기지 못한 경우를 테스트한다
@@ -83,7 +83,7 @@ public class StreamPublisher {
             RedisStreamPublishMetricService publishMetricService,
             ContextSnapshotFactory contextSnapshotFactory,
             Executor failureNotificationExecutor,
-            RoomInboxPublisher roomInboxPublisher) {
+            RoomEventPublisher roomEventPublisher) {
         this.stringRedisTemplate = stringRedisTemplate;
         this.reactiveStringRedisTemplate = reactiveStringRedisTemplate;
         this.redisStreamProperties = redisStreamProperties;
@@ -92,7 +92,7 @@ public class StreamPublisher {
         this.publishMetricService = publishMetricService;
         this.contextSnapshotFactory = contextSnapshotFactory;
         this.failureNotificationExecutor = failureNotificationExecutor;
-        this.roomInboxPublisher = roomInboxPublisher;
+        this.roomEventPublisher = roomEventPublisher;
     }
 
     public void publish(StreamKey key, BaseEvent event) {
@@ -104,8 +104,8 @@ public class StreamPublisher {
      */
     public void publish(String redisKey, BaseEvent event) {
         if (event instanceof RoomScopedEvent roomEvent) {
-            roomInboxPublisher.publish(roomEvent.joinCode(), toFields(event));
-            publishMetricService.countPublished(RoomInbox.METRIC_STREAM);
+            roomEventPublisher.publish(roomEvent.joinCode(), toFields(event));
+            publishMetricService.countPublished(RoomEventStream.METRIC_STREAM);
             return;
         }
         publishFields(redisKey, toFields(event));
@@ -144,7 +144,7 @@ public class StreamPublisher {
         if (event instanceof RoomScopedEvent roomEvent) {
             final Map<String, String> fields = toFields(event);
             return publishAsync(
-                    RoomInbox.METRIC_STREAM, () -> roomInboxPublisher.publishAsync(roomEvent.joinCode(), fields));
+                    RoomEventStream.METRIC_STREAM, () -> roomEventPublisher.publishAsync(roomEvent.joinCode(), fields));
         }
         final String redisKey = key.getRedisKey();
         final MapRecord<String, String, String> record =

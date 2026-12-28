@@ -1,4 +1,4 @@
-package coffeeshout.global.redis.inbox;
+package coffeeshout.global.redis.room;
 
 import jakarta.annotation.PostConstruct;
 import java.nio.charset.StandardCharsets;
@@ -16,7 +16,7 @@ import reactor.core.publisher.Mono;
 
 @Component
 @RequiredArgsConstructor
-public class RoomInboxPublisher {
+public class RoomEventPublisher {
 
     private static final RedisScript<String> APPEND_SCRIPT = RedisScript.of("""
             local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[1], '*', unpack(ARGV, 3))
@@ -26,7 +26,7 @@ public class RoomInboxPublisher {
 
     private final StringRedisTemplate stringRedisTemplate;
     private final ReactiveStringRedisTemplate reactiveStringRedisTemplate;
-    private final RoomInboxProperties properties;
+    private final RoomEventProperties properties;
 
     @PostConstruct
     void loadScript() {
@@ -36,12 +36,13 @@ public class RoomInboxPublisher {
     }
 
     public void publish(String joinCode, Map<String, String> fields) {
-        stringRedisTemplate.execute(APPEND_SCRIPT, List.of(RoomInbox.key(joinCode)), (Object[]) arguments(fields));
+        stringRedisTemplate.execute(
+                APPEND_SCRIPT, List.of(RoomEventStream.key(joinCode)), (Object[]) arguments(fields));
     }
 
     public Mono<Void> publishAsync(String joinCode, Map<String, String> fields) {
         return reactiveStringRedisTemplate
-                .execute(APPEND_SCRIPT, List.of(RoomInbox.key(joinCode)), Arrays.asList(arguments(fields)))
+                .execute(APPEND_SCRIPT, List.of(RoomEventStream.key(joinCode)), Arrays.asList(arguments(fields)))
                 .then();
     }
 

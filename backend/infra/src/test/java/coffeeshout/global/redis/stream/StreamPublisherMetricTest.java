@@ -13,7 +13,7 @@ import coffeeshout.global.metric.RedisStreamPublishMetricService;
 import coffeeshout.global.redis.config.RedisStreamProperties;
 import coffeeshout.global.redis.config.RedisStreamProperties.CommonSettings;
 import coffeeshout.global.redis.config.RedisStreamProperties.StreamConfig;
-import coffeeshout.global.redis.inbox.RoomInboxPublisher;
+import coffeeshout.global.redis.room.RoomEventPublisher;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.micrometer.context.ContextSnapshotFactory;
 import io.micrometer.core.instrument.Counter;
@@ -42,7 +42,7 @@ import reactor.core.publisher.Mono;
 @DisplayName("StreamPublisher 발행 메트릭")
 class StreamPublisherMetricTest {
 
-    private final RoomInboxPublisher roomInboxPublisher = mock(RoomInboxPublisher.class);
+    private final RoomEventPublisher roomEventPublisher = mock(RoomEventPublisher.class);
 
     private static final String STREAM_KEY = "room";
     private static final String OTHER_STREAM_KEY = "wormgame";
@@ -146,7 +146,7 @@ class StreamPublisherMetricTest {
                 mock(StreamTracePropagator.class),
                 metricService,
                 ContextSnapshotFactory.builder().build(),
-                roomInboxPublisher);
+                roomEventPublisher);
     }
 
     private Counter counterOf(String streamKey) {

@@ -1,4 +1,4 @@
-package coffeeshout.global.redis.inbox;
+package coffeeshout.global.redis.room;
 
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
@@ -30,7 +30,7 @@ import org.springframework.stereotype.Component;
 
 @Slf4j
 @Component
-public class RoomInboxReader implements SmartLifecycle {
+public class RoomEventReader implements SmartLifecycle {
 
     private static final String FIRST_ID = "0-0";
 
@@ -39,7 +39,7 @@ public class RoomInboxReader implements SmartLifecycle {
     private final EventDispatcher eventDispatcher;
     private final StreamTracePropagator streamTracePropagator;
     private final ObjectMapper redisObjectMapper;
-    private final RoomInboxProperties properties;
+    private final RoomEventProperties properties;
     private final Counter consumed;
     private final Map<String, String> lastIds = new HashMap<>();
     private volatile boolean running;
@@ -47,13 +47,13 @@ public class RoomInboxReader implements SmartLifecycle {
     private List<Worker> workers = List.of();
     private StatefulRedisConnection<String, String> connection;
 
-    public RoomInboxReader(
+    public RoomEventReader(
             LettuceConnectionFactory connectionFactory,
             RoomOwnership roomOwnership,
             EventDispatcher eventDispatcher,
             StreamTracePropagator streamTracePropagator,
             @Qualifier("redisObjectMapper") ObjectMapper redisObjectMapper,
-            RoomInboxProperties properties,
+            RoomEventProperties properties,
             MeterRegistry meterRegistry) {
         this.connectionFactory = connectionFactory;
         this.roomOwnership = roomOwnership;
@@ -63,7 +63,7 @@ public class RoomInboxReader implements SmartLifecycle {
         this.properties = properties;
         this.consumed = Counter.builder("redis.stream.consumed")
                 .description("Redis Stream에서 소비한 메시지 수")
-                .tag("stream", RoomInbox.METRIC_STREAM)
+                .tag("stream", RoomEventStream.METRIC_STREAM)
                 .register(meterRegistry);
     }
 
@@ -76,12 +76,12 @@ public class RoomInboxReader implements SmartLifecycle {
         final List<Worker> started = new ArrayList<>();
         for (int index = 0; index < properties.workers(); index++) {
             final Worker worker = new Worker(properties.workerQueueCapacity());
-            Thread.ofPlatform().name("room-inbox-worker-" + index).daemon(true).start(worker);
+            Thread.ofPlatform().name("room-events-worker-" + index).daemon(true).start(worker);
             started.add(worker);
         }
         workers = List.copyOf(started);
         running = true;
-        reader = Thread.ofPlatform().name("room-inbox-reader").daemon(true).start(this::readLoop);
+        reader = Thread.ofPlatform().name("room-events-reader").daemon(true).start(this::readLoop);
     }
 
     @Override
@@ -111,7 +111,7 @@ public class RoomInboxReader implements SmartLifecycle {
                 readOnce();
             } catch (Exception e) {
                 if (running) {
-                    log.error("방 입력 스트림을 읽지 못했습니다.", e);
+                    log.error("방 이벤트 스트림을 읽지 못했습니다.", e);
                     pause();
                 }
             }
@@ -136,7 +136,7 @@ public class RoomInboxReader implements SmartLifecycle {
             return;
         }
         for (StreamMessage<String, String> message : messages) {
-            final String joinCode = RoomInbox.joinCodeOf(message.getStream());
+            final String joinCode = RoomEventStream.joinCodeOf(message.getStream());
             if (!lastIds.containsKey(joinCode)) {
                 continue;
             }
@@ -150,7 +150,7 @@ public class RoomInboxReader implements SmartLifecycle {
         final StreamOffset<String>[] offsets = new StreamOffset[lastIds.size()];
         int index = 0;
         for (Map.Entry<String, String> entry : lastIds.entrySet()) {
-            offsets[index++] = StreamOffset.from(RoomInbox.key(entry.getKey()), entry.getValue());
+            offsets[index++] = StreamOffset.from(RoomEventStream.key(entry.getKey()), entry.getValue());
         }
         return offsets;
     }
@@ -170,9 +170,11 @@ public class RoomInboxReader implements SmartLifecycle {
         try {
             final BaseEvent event = redisObjectMapper.readValue(payload, BaseEvent.class);
             streamTracePropagator.runInConsumerScope(
-                    fields, EventTypeName.of(event), () -> eventDispatcher.handle(RoomInbox.METRIC_STREAM, event));
+                    fields,
+                    EventTypeName.of(event),
+                    () -> eventDispatcher.handle(RoomEventStream.METRIC_STREAM, event));
         } catch (Exception e) {
-            log.error("방 입력 스트림 메시지를 처리하지 못했습니다: stream={}, recordId={}", message.getStream(), message.getId(), e);
+            log.error("방 이벤트 스트림 메시지를 처리하지 못했습니다: stream={}, recordId={}", message.getStream(), message.getId(), e);
         }
     }
 

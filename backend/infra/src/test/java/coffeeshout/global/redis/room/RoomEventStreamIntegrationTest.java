@@ -1,4 +1,4 @@
-package coffeeshout.global.redis.inbox;
+package coffeeshout.global.redis.room;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
@@ -21,7 +21,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
-class RoomInboxIntegrationTest extends InfraModuleIntegrationTest {
+class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
 
     private static final StreamKey ROOM_STREAM = () -> "room";
     private static final Duration QUIET_PERIOD = Duration.ofMillis(500);
@@ -58,9 +58,9 @@ class RoomInboxIntegrationTest extends InfraModuleIntegrationTest {
 
         // then
         SoftAssertions.assertSoftly(softly -> {
-            softly.assertThat(stringRedisTemplate.opsForStream().size(RoomInbox.key(mine)))
+            softly.assertThat(stringRedisTemplate.opsForStream().size(RoomEventStream.key(mine)))
                     .isEqualTo(1L);
-            softly.assertThat(stringRedisTemplate.getExpire(RoomInbox.key(mine)))
+            softly.assertThat(stringRedisTemplate.getExpire(RoomEventStream.key(mine)))
                     .isPositive();
         });
     }

@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import coffeeshout.gamecommon.JoinCode;
-import coffeeshout.global.redis.inbox.RoomInbox;
+import coffeeshout.global.redis.room.RoomEventStream;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -101,7 +101,7 @@ class RoomSingleOwnerIntegrationTest extends IntegrationTestSupport {
         final Counter counter = secondInstance
                 .getBean(MeterRegistry.class)
                 .find("redis.stream.consumed")
-                .tag("stream", RoomInbox.METRIC_STREAM)
+                .tag("stream", RoomEventStream.METRIC_STREAM)
                 .counter();
         return counter == null ? 0 : counter.count();
     }

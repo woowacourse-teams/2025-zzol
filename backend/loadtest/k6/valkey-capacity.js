@@ -17,10 +17,10 @@ const SNAPSHOT_SECONDS_PER_ROOM = 10;
 const OUTBOUND_SECONDS_PER_ROOM = 4;
 const OUTBOUND_PER_PERIOD = 3;
 
-const INBOX_MAX_LENGTH = '1000';
-const INBOX_TTL_MILLIS = '600000';
-const INBOX_READ_COUNT = '100';
-const INBOX_BLOCK_MILLIS = '100';
+const ROOM_EVENTS_MAX_LENGTH = '1000';
+const ROOM_EVENTS_TTL_MILLIS = '600000';
+const ROOM_EVENTS_READ_COUNT = '100';
+const ROOM_EVENTS_BLOCK_MILLIS = '100';
 const OUTBOUND_MAX_LENGTH = '2000';
 const TRANSIENT_CHANNEL = 'room:outbound:transient';
 const OUTBOUND_STREAM = 'room:outbound';
@@ -29,13 +29,13 @@ const DELTA_BYTES = 1580;
 const SNAPSHOT_BYTES = 142000;
 const OUTBOUND_BYTES = 1250;
 
-const INBOX_SCRIPT = `
+const ROOM_EVENTS_SCRIPT = `
 local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[1], '*', unpack(ARGV, 3))
 redis.call('PEXPIRE', KEYS[1], ARGV[2])
 return id`;
 
 const client = new redis.Client(VALKEY_URL);
-const entriesRead = new Counter('inbox_entries_read');
+const entriesRead = new Counter('room_events_read');
 
 function filler(bytes) {
   return JSON.stringify({ '@type': 'WebSocketOutboundEvent', payload: 'x'.repeat(bytes) }).slice(0, bytes);
@@ -46,8 +46,8 @@ const SNAPSHOT_PAYLOAD = filler(SNAPSHOT_BYTES);
 const OUTBOUND_PAYLOAD = filler(OUTBOUND_BYTES);
 const TRACEPARENT = '00-1c2b6b523f14ef288690a09011286051-df94e7eb5ec9dfd5-03';
 
-function inboxKey(room) {
-  return `room:inbox:CAP${room}`;
+function roomEventsKey(room) {
+  return `room:CAP${room}:events`;
 }
 
 function steerPayload(room, player, seq) {
@@ -78,12 +78,12 @@ export const options = {
     roomTick: steady(ROOMS * ROOM_TICKS_PER_SECOND, '1s', 'roomTick'),
     snapshot: steady(ROOMS, `${SNAPSHOT_SECONDS_PER_ROOM}s`, 'snapshot'),
     outbound: steady(ROOMS * OUTBOUND_PER_PERIOD, `${OUTBOUND_SECONDS_PER_ROOM}s`, 'outbound'),
-    inboxReaders: {
+    roomEventReaders: {
       executor: 'per-vu-iterations',
       vus: INSTANCES,
       iterations: 1,
       maxDuration: `${DURATION}`,
-      exec: 'readInbox',
+      exec: 'readRoomEvents',
     },
   },
   thresholds: {
@@ -95,7 +95,7 @@ export const options = {
 
 export async function setup() {
   await client.sendCommand('FLUSHALL');
-  const sha = await client.sendCommand('SCRIPT', 'LOAD', INBOX_SCRIPT);
+  const sha = await client.sendCommand('SCRIPT', 'LOAD', ROOM_EVENTS_SCRIPT);
   await resetValkeyStats(client);
   return { sha, before: { takenAt: Date.now(), apps: {}, valkey: await readValkey(client) } };
 }
@@ -105,7 +105,7 @@ export async function roomTick(data) {
   const room = iteration % ROOMS;
   const seq = Math.floor(iteration / ROOMS);
   for (let player = 0; player < STEERS_PER_TICK; player++) {
-    await client.sendCommand('EVALSHA', data.sha, '1', inboxKey(room), INBOX_MAX_LENGTH, INBOX_TTL_MILLIS,
+    await client.sendCommand('EVALSHA', data.sha, '1', roomEventsKey(room), ROOM_EVENTS_MAX_LENGTH, ROOM_EVENTS_TTL_MILLIS,
       'payload', steerPayload(room, player, seq), 'traceparent', TRACEPARENT);
   }
   for (let i = 0; i < DELTAS_PER_TICK; i++) {
@@ -139,18 +139,18 @@ function streamEntries(reply) {
   return Array.isArray(reply) ? reply : Object.entries(reply);
 }
 
-export async function readInbox() {
+export async function readRoomEvents() {
   const instance = exec.vu.idInTest % INSTANCES;
   const keys = [];
   for (let room = instance; room < ROOMS; room += INSTANCES) {
-    keys.push(inboxKey(room));
+    keys.push(roomEventsKey(room));
   }
   const lastIds = Object.fromEntries(keys.map((key) => [key, '$']));
   const outboundReader = new redis.Client(VALKEY_URL);
   let outboundId = '$';
   const deadline = Date.now() + Number(DURATION.replace('s', '')) * 1000;
   while (Date.now() < deadline) {
-    const reply = await readOrNil(client, 'XREAD', 'COUNT', INBOX_READ_COUNT, 'BLOCK', INBOX_BLOCK_MILLIS, 'STREAMS',
+    const reply = await readOrNil(client, 'XREAD', 'COUNT', ROOM_EVENTS_READ_COUNT, 'BLOCK', ROOM_EVENTS_BLOCK_MILLIS, 'STREAMS',
       ...keys, ...keys.map((key) => lastIds[key]));
     for (const [key, entries] of streamEntries(reply)) {
       if (entries.length > 0) {
@@ -199,7 +199,7 @@ export async function handleSummary(data) {
     peakMemoryMb: valkey.peakMemoryMb,
     outputBufferDisconnections: valkey.outputBufferDisconnections,
     droppedIterations: metric('dropped_iterations', 'count'),
-    inboxEntriesRead: metric('inbox_entries_read', 'count'),
+    roomEventsRead: metric('room_events_read', 'count'),
     steersSent: metric('iterations', 'count'),
   };
   const text = [
@@ -207,7 +207,7 @@ export async function handleSummary(data) {
     `main thread busy ${fixed(row.busyPercent)}%, cpu ${fixed(row.cpuPercent)}%, ${fixed(row.commandsPerSecond, 0)} commands/s, ` +
       `net in/out ${fixed(row.netInMbPerSecond, 2)}/${fixed(row.netOutMbPerSecond, 2)} MB/s, peak memory ${fixed(row.peakMemoryMb)} MB`,
     `clients ${valkey.connectedClientsAtEnd}, output buffer disconnections ${row.outputBufferDisconnections}, ` +
-      `dropped iterations ${row.droppedIterations}, inbox entries read ${row.inboxEntriesRead}`,
+      `dropped iterations ${row.droppedIterations}, room events read ${row.roomEventsRead}`,
     `client room tick (9 EVALSHA + 2 PUBLISH, sequential): ${trend(data, 'iteration_duration{scenario:roomTick}')}`,
     `server: ${['evalsha', 'publish', 'xread', 'xadd'].map(latency).join(', ')}`,
     `latency spikes over 1ms: ${valkey.latencySpikes.map(({ event, maxMs }) => `${event} max ${maxMs}ms`).join(', ') || 'none'}`,

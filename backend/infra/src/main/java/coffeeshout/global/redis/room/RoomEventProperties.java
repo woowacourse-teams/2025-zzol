@@ -1,4 +1,4 @@
-package coffeeshout.global.redis.inbox;
+package coffeeshout.global.redis.room;
 
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -7,8 +7,8 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.validation.annotation.Validated;
 
 @Validated
-@ConfigurationProperties(prefix = "redis.room-inbox")
-public record RoomInboxProperties(
+@ConfigurationProperties(prefix = "redis.room-events")
+public record RoomEventProperties(
         @Positive int maxLength,
         @Positive int batchSize,
         @NotNull Duration blockTimeout,

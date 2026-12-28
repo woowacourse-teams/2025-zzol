@@ -81,11 +81,11 @@ docker compose -p loadtest down -v
 
 `BUILDX_BAKE_ENTITLEMENTS_FS=0`은 빌드 컨텍스트(`app/build/libs`) 밖에 있는 운영 Dockerfile을 읽도록 허락하는 값이다. 이미지를 이미 만들었다면 `--build`와 함께 빼도 된다.
 
-다른 빌드를 돌릴 때는 그 브랜치를 체크아웃한 워크트리의 `backend` 경로를 `APP_SRC`로 넘긴다. jar는 그 워크트리에서 먼저 만들어 둔다. `APP_TAG`를 빌드마다 다르게 주면 이미지가 따로 남아서, 다음에는 `--build` 없이 바로 띄울 수 있다. 아래는 `dev`, 방별 입력 스트림을 넣기 전의 이 브랜치, 넣은 뒤의 이 브랜치를 차례로 비교하는 예다.
+다른 빌드를 돌릴 때는 그 브랜치를 체크아웃한 워크트리의 `backend` 경로를 `APP_SRC`로 넘긴다. jar는 그 워크트리에서 먼저 만들어 둔다. `APP_TAG`를 빌드마다 다르게 주면 이미지가 따로 남아서, 다음에는 `--build` 없이 바로 띄울 수 있다. 아래는 `dev`, 방별 이벤트 스트림을 넣기 전의 이 브랜치, 넣은 뒤의 이 브랜치를 차례로 비교하는 예다.
 
 ```bash
 WT=<빌드별 워크트리를 둔 경로>
-for build in dev shared inbox; do
+for build in dev shared events; do
   BUILDX_BAKE_ENTITLEMENTS_FS=0 APP_SRC=$WT/wt-$build/backend APP_TAG=$build docker compose -p loadtest up -d --build --wait
   ROOMS=2 PLAYERS=4 DURATION=30s LABEL=$build docker compose -p loadtest run --rm k6 run k6/worm-game.js
   docker compose -p loadtest down -v
@@ -137,11 +137,11 @@ TARGETS=http://app1:8080,http://app2:8080,http://app3:8080 ROUTING=lb ROOMS=40 P
 
 | 흉내 내는 것 | 초당 | 크기 |
 | --- | --- | --- |
-| 조향 입력(입력 스트림 Lua `EVALSHA`) | 90 | 약 330B |
+| 조향 입력(이벤트 스트림 Lua `EVALSHA`) | 90 | 약 330B |
 | 델타(`PUBLISH room:outbound:transient`) | 20 | 1,580B |
 | 주기 스냅샷(같은 채널) | 0.1 | 142KB |
 | 일반 알림(`XADD room:outbound`) | 0.75 | 1,250B |
-| 인스턴스별 입력 스트림 읽기 | 쉬지 않음 | `XREAD COUNT 100 BLOCK 100`, 자기 몫의 방 키 전부 |
+| 인스턴스별 이벤트 스트림 읽기 | 쉬지 않음 | `XREAD COUNT 100 BLOCK 100`, 자기 몫의 방 키 전부 |
 
 구독자는 k6 확장에 `SUBSCRIBE`가 없어서 `valkey-cli` 컨테이너로 인스턴스 수만큼 띄운다.
 
@@ -155,14 +155,14 @@ K6_CPUS=6 INSTANCES=2 ROOMS=300 DURATION=40s docker compose -p capacity run --rm
 docker rm -f cap-sub1 cap-sub2 && docker compose -p capacity down -v
 ```
 
-요약은 `results/capacity-r{ROOMS}-i{INSTANCES}.txt`에 남는다. `dropped iterations`가 늘거나 `inbox entries read`가 보낸 조향 수(`ROOMS × 90 × 초`)에 못 미치면 k6가 따라가지 못한 것이다. 그 구간의 수치는 Valkey 한계가 아니라 k6 한계다.
+요약은 `results/capacity-r{ROOMS}-i{INSTANCES}.txt`에 남는다. `dropped iterations`가 늘거나 `room events read`가 보낸 조향 수(`ROOMS × 90 × 초`)에 못 미치면 k6가 따라가지 못한 것이다. 그 구간의 수치는 Valkey 한계가 아니라 k6 한계다.
 
 ## 결과 읽기
 
 요약은 화면에 찍히고 `results/{LABEL}-{ROUTING}-summary.txt`, `.json`에 남는다. JSON에는 k6의 전체 지표도 들어 있다.
 
 ```text
-== worm-game [inbox] routing=owner rooms=2 players=4 duration=30s targets=app1,app2
+== worm-game [events] routing=owner rooms=2 players=4 duration=30s targets=app1,app2
 -- client (ms)          avg     p50     p95     p99     max     count
 steer round trip          33.2    34.0    54.0    60.8    70.0      1824
 delta inter-arrival       50.0    50.0    53.0    55.0    57.0      3700

@@ -29,11 +29,11 @@ public class RoomEventReader implements SmartLifecycle {
     private final StringRedisTemplate stringRedisTemplate;
     private final RoomOwnership roomOwnership;
     private final StreamRecordHandler recordHandler;
+    private final RoomEventWorkers workers;
     private final RoomEventProperties properties;
     private final Map<String, ReadOffset> offsets = new HashMap<>();
     private volatile boolean running;
     private ExecutorService reader;
-    private RoomEventWorkers workers;
 
     @Override
     public synchronized void start() {
@@ -41,7 +41,6 @@ public class RoomEventReader implements SmartLifecycle {
             return;
         }
         recordHandler.prepareCounter(RoomEventStream.METRIC_STREAM);
-        workers = new RoomEventWorkers(properties.workers(), properties.workerQueueCapacity());
         reader = Executors.newSingleThreadExecutor(
                 Thread.ofPlatform().name("room-events-reader").daemon(true).factory());
         running = true;
@@ -55,7 +54,6 @@ public class RoomEventReader implements SmartLifecycle {
         }
         running = false;
         reader.close();
-        workers.shutdown();
     }
 
     @Override

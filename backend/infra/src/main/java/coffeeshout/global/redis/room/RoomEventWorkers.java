@@ -1,42 +1,43 @@
 package coffeeshout.global.redis.room;
 
+import jakarta.annotation.PreDestroy;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.ThreadPoolExecutor;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.IntStream;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
+import org.springframework.stereotype.Component;
 
-class RoomEventWorkers {
+@Component
+public class RoomEventWorkers {
 
-    private final List<ExecutorService> workers;
+    private final List<ThreadPoolTaskExecutor> workers;
 
-    RoomEventWorkers(int count, int queueCapacity) {
-        this.workers = IntStream.range(0, count)
-                .mapToObj(index -> newWorker(index, queueCapacity))
+    public RoomEventWorkers(RoomEventProperties properties) {
+        this.workers = IntStream.range(0, properties.workers())
+                .mapToObj(index -> newWorker(index, properties.workerQueueCapacity()))
                 .toList();
     }
 
-    void execute(String joinCode, Runnable task) {
+    public void execute(String joinCode, Runnable task) {
         workers.get(Math.floorMod(joinCode.hashCode(), workers.size())).execute(task);
     }
 
-    void shutdown() {
-        workers.forEach(ExecutorService::shutdown);
+    @PreDestroy
+    public void shutdown() {
+        workers.forEach(ThreadPoolTaskExecutor::shutdown);
     }
 
-    private static ExecutorService newWorker(int index, int queueCapacity) {
-        return new ThreadPoolExecutor(
-                1,
-                1,
-                0,
-                TimeUnit.SECONDS,
-                new LinkedBlockingQueue<>(queueCapacity),
-                Thread.ofPlatform()
-                        .name("room-events-worker-" + index)
-                        .daemon(true)
-                        .factory(),
-                RoomEventWorkers::waitForSpace);
+    private static ThreadPoolTaskExecutor newWorker(int index, int queueCapacity) {
+        final ThreadPoolTaskExecutor worker = new ThreadPoolTaskExecutor();
+        worker.setCorePoolSize(1);
+        worker.setMaxPoolSize(1);
+        worker.setQueueCapacity(queueCapacity);
+        worker.setThreadNamePrefix("room-events-worker-" + index + "-");
+        worker.setDaemon(true);
+        worker.setWaitForTasksToCompleteOnShutdown(true);
+        worker.setRejectedExecutionHandler(RoomEventWorkers::waitForSpace);
+        worker.initialize();
+        return worker;
     }
 
     private static void waitForSpace(Runnable task, ThreadPoolExecutor worker) {

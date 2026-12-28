@@ -32,9 +32,7 @@ import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.CrossOrigin;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.servlet.HandlerMapping;
@@ -158,17 +156,17 @@ class RoomRequestForwardingInterceptorTest {
     static class RoomControllerStub {
 
         @GetMapping(value = "/rooms/{joinCode}/players", produces = "text/plain;charset=UTF-8")
-        String players(@PathVariable String joinCode) {
+        String players() {
             return LOCAL;
         }
 
         @PostMapping("/rooms/{joinCode}")
-        String join(@PathVariable String joinCode) {
+        String join() {
             return LOCAL;
         }
 
         @GetMapping(value = "/rooms/check-joinCode", produces = "text/plain;charset=UTF-8")
-        String check(@RequestParam(required = false) String joinCode) {
+        String check() {
             return LOCAL;
         }
     }

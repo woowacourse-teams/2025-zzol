@@ -18,11 +18,6 @@ public class CommonTestSchedulerConfig {
         return Mockito.mock(TaskScheduler.class, Answers.RETURNS_MOCKS);
     }
 
-    @Bean(name = "roomOwnershipScheduler")
-    public TaskScheduler testRoomOwnershipScheduler() {
-        return Mockito.mock(TaskScheduler.class, Answers.RETURNS_MOCKS);
-    }
-
     @Bean(name = "delayRemovalScheduler")
     public TaskScheduler testDelayRemovalScheduler() {
         return new ShutDownTestScheduler();

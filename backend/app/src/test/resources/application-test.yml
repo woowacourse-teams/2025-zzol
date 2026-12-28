@@ -97,9 +97,7 @@ room:
     prefix: https://coffee-shout.com/join/
 
 room-ownership:
-  lease-ttl: 10m
-  renew-interval: 10s
-  epoch-ttl: 1h
+  ttl: 70m
 
 otel:
   exporter:

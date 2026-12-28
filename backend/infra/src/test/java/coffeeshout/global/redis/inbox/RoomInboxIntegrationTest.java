@@ -47,10 +47,7 @@ class RoomInboxIntegrationTest extends InfraModuleIntegrationTest {
         others = UUID.randomUUID().toString();
         roomOwnership.claim(mine);
         new RoomOwnership(
-                        stringRedisTemplate,
-                        new RoomOwnershipProperties(
-                                Duration.ofMinutes(10), Duration.ofSeconds(10), Duration.ofHours(1)),
-                        new MockEnvironment())
+                        stringRedisTemplate, new RoomOwnershipProperties(Duration.ofMinutes(10)), new MockEnvironment())
                 .claim(others);
     }
 

@@ -80,7 +80,7 @@ public class SessionConnectEventListener {
 
     private void processPlayerConnection(String sessionId, String joinCode, String playerName) {
         try {
-            if (!roomOwnership.hasLiveOwner(joinCode)) {
+            if (!roomOwnership.hasOwner(joinCode)) {
                 roomQueryService.getByJoinCode(new JoinCode(joinCode));
             }
             publishSessionRegisteredEvent(sessionId, joinCode, playerName);

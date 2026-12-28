@@ -15,7 +15,7 @@ import org.springframework.mock.env.MockEnvironment;
 
 class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
-    private static final Duration LEASE_TTL = Duration.ofSeconds(30);
+    private static final Duration TTL = Duration.ofSeconds(30);
 
     @Autowired
     private StringRedisTemplate stringRedisTemplate;
@@ -26,8 +26,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        final RoomOwnershipProperties properties =
-                new RoomOwnershipProperties(LEASE_TTL, Duration.ofSeconds(10), Duration.ofHours(1));
+        final RoomOwnershipProperties properties = new RoomOwnershipProperties(TTL);
         mine = new RoomOwnership(stringRedisTemplate, properties, new MockEnvironment());
         others = new RoomOwnership(stringRedisTemplate, properties, new MockEnvironment());
         joinCode = UUID.randomUUID().toString();
@@ -64,16 +63,12 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
-        void 잡을_때마다_소유_세대가_하나씩_오른다() {
-            // given
-            mine.claim(joinCode);
-            mine.release(joinCode);
-
+        void 소유_기록에_만료_시간이_걸린다() {
             // when
-            others.claim(joinCode);
+            mine.claim(joinCode);
 
             // then
-            assertThat(stringRedisTemplate.opsForValue().get(세대_키())).isEqualTo("2");
+            assertThat(stringRedisTemplate.getExpire(소유_키())).isBetween(1L, TTL.toSeconds());
         }
 
         @Test
@@ -108,10 +103,10 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
-        void 다른_인스턴스가_이어받은_임대는_지우지_않는다() {
+        void 다른_인스턴스가_잡은_기록은_지우지_않는다() {
             // given
             mine.claim(joinCode);
-            임대가_만료된다();
+            소유_기록이_만료된다();
             others.claim(joinCode);
 
             // when
@@ -122,84 +117,11 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
     }
 
-    @Nested
-    class 임대를_연장할_때 {
-
-        @Test
-        void 소유한_방의_임대_만료_시간을_다시_채운다() {
-            // given
-            mine.claim(joinCode);
-            stringRedisTemplate.expire(임대_키(), Duration.ofSeconds(1));
-
-            // when
-            mine.renewLeases();
-
-            // then
-            assertThat(stringRedisTemplate.getExpire(임대_키())).isGreaterThan(1L);
-        }
-
-        @Test
-        void 임대가_만료돼_없으면_다시_잡는다() {
-            // given
-            mine.claim(joinCode);
-            임대가_만료된다();
-
-            // when
-            mine.renewLeases();
-
-            // then
-            SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(mine.owns(joinCode)).isTrue();
-                softly.assertThat(others.claim(joinCode)).isFalse();
-            });
-        }
-
-        @Test
-        void 임대가_없는_사이_다른_인스턴스가_잡았다_반납했으면_다시_잡지_않는다() {
-            // given
-            mine.claim(joinCode);
-            임대가_만료된다();
-            others.claim(joinCode);
-            others.release(joinCode);
-
-            // when
-            mine.renewLeases();
-
-            // then
-            SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(mine.owns(joinCode)).isFalse();
-                softly.assertThat(stringRedisTemplate.hasKey(임대_키())).isFalse();
-            });
-        }
-
-        @Test
-        void 다른_인스턴스가_이어받았으면_소유를_내려놓는다() {
-            // given
-            mine.claim(joinCode);
-            임대가_만료된다();
-            others.claim(joinCode);
-
-            // when
-            mine.renewLeases();
-            others.renewLeases();
-
-            // then
-            SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(mine.owns(joinCode)).isFalse();
-                softly.assertThat(others.owns(joinCode)).isTrue();
-            });
-        }
+    private void 소유_기록이_만료된다() {
+        stringRedisTemplate.delete(소유_키());
     }
 
-    private void 임대가_만료된다() {
-        stringRedisTemplate.delete(임대_키());
-    }
-
-    private String 임대_키() {
+    private String 소유_키() {
         return "room:owner:" + joinCode;
-    }
-
-    private String 세대_키() {
-        return "room:owner-epoch:" + joinCode;
     }
 }

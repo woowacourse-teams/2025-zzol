@@ -90,7 +90,7 @@ class SessionConnectEventListenerTest {
         @Test
         void 방을_가진_인스턴스가_따로_있으면_방을_조회하지_않고_세션을_등록한다() {
             // given
-            given(roomOwnership.hasLiveOwner("ABCD")).willReturn(true);
+            given(roomOwnership.hasOwner("ABCD")).willReturn(true);
             final SessionConnectedEvent event = eventWith("ABCD:홍길동");
 
             // when

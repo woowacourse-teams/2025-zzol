@@ -194,7 +194,7 @@ class DelayedPlayerRemovalServiceTest {
         @SuppressWarnings("unchecked")
         void 소유자가_살아_있으면_재접속_유예를_위해_예약하지만_방은_바꾸지_않는다() {
             // given
-            given(roomOwnership.hasLiveOwner("ABC23")).willReturn(true);
+            given(roomOwnership.hasOwner("ABC23")).willReturn(true);
             given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
                     .willAnswer(invocation -> {
                         Runnable task = invocation.getArgument(0);
@@ -214,7 +214,7 @@ class DelayedPlayerRemovalServiceTest {
         @Test
         void 소유자가_없으면_세션_매핑을_즉시_제거한다() {
             // given
-            given(roomOwnership.hasLiveOwner("ABC23")).willReturn(false);
+            given(roomOwnership.hasOwner("ABC23")).willReturn(false);
 
             // when
             delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);

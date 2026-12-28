@@ -88,7 +88,7 @@ public class DelayedPlayerRemovalService {
      */
     private boolean isRemovalSchedulable(String joinCode) {
         if (!roomOwnership.owns(joinCode)) {
-            return roomOwnership.hasLiveOwner(joinCode);
+            return roomOwnership.hasOwner(joinCode);
         }
         try {
             return roomService.isReadyState(joinCode);

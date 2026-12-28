@@ -87,9 +87,7 @@ redis:
         max-length: 10000
 
 room-ownership:
-  lease-ttl: 10s
-  renew-interval: 3s
-  epoch-ttl: 1h
+  ttl: 70m
   forwarding:
     connect-timeout: 1s
     request-timeout: 10s

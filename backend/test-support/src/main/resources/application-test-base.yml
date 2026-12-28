@@ -195,9 +195,7 @@ user:
     hmac-key: "test-email-hmac-key-must-be-at-least-32-chars"
 
 room-ownership:
-  lease-ttl: 10m
-  renew-interval: 10s
-  epoch-ttl: 1h
+  ttl: 70m
   forwarding:
     connect-timeout: 1s
     request-timeout: 10s

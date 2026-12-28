@@ -32,7 +32,7 @@
 ### 1단계 — traceparent 캐리어 전환
 
 - **발행**: `StreamPublisher`가 MapRecord `{payload: <이벤트 JSON>, traceparent: <W3C 헤더>}`로 발행한다. 주입은 Micrometer `Propagator.inject()` 사용 — 설정된 전파 포맷(W3C 기본, `tracestate` 포함)을 그대로 따른다
-- **수신**: `RedisStreamListenerStarter`가 `Propagator.extract()`로 컨텍스트를 복원하고 consumer span 스코프 안에서 `EventDispatcher.handle()`을 실행한다. `traceparent` 필드가 없으면 스팬 없이 실행한다 (현행 동작 유지)
+- **수신**: `StreamRecordHandler`가 `Propagator.extract()`로 컨텍스트를 복원하고 consumer span 스코프 안에서 `EventDispatcher.handle()`을 실행한다. `traceparent` 필드가 없으면 스팬 없이 실행한다 (현행 동작 유지)
 - **제거**: `Traceable`, `TraceInfo`(`:common`), `TraceInfoExtractor`, `ObservationRegistryProvider`, `TracerProvider`(`:infra`) 삭제. `EventDispatcher`의 `instanceof Traceable` 분기 제거. 이벤트 19개에서 `TraceInfo` 필드·생성자 호출 제거
 - **Outbox 경로**: `OutboxEventRecorder`가 **기록 시점에** `traceparent`를 outbox 레코드에 함께 저장한다 (V30 마이그레이션, VARCHAR(64)). 재시도 릴레이(`OutboxRelayWorker`)는 스케줄러 스레드에서 실행되어 원본 트레이스 컨텍스트가 없으므로, 발행 시점 추출로는 trace가 유실된다. `tracestate`는 저장하지 않는다 — Tempo 단일 백엔드 구성에서 실익이 없는 의도적 트레이드오프
 - **게임 Flow 스케줄러 경계 보강**: 구현 중 비동기 경계 전수 감사에서, 게임 스케줄러 6개(ladder·blockstacking·cardgame·speedtouch·racing·blindtimer)의 지연 실행 → Stream 발행 경로가 trace를 유실하는 기존 갭을 발견했다 (구 `TraceInfoExtractor`도 동일하게 유실 — 회귀 아님). 각 `ThreadPoolTaskScheduler`에 `ContextSnapshot` TaskDecorator를 적용해 제출 시점 컨텍스트를 전파한다. 데코레이터는 `andThen` 체인까지 전이적으로 전파된다

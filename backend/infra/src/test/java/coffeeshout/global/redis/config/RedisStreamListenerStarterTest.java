@@ -21,6 +21,7 @@ import ch.qos.logback.core.read.ListAppender;
 import coffeeshout.fixture.BaseEventDummy;
 import coffeeshout.global.redis.EventDispatcher;
 import coffeeshout.global.redis.stream.StreamRecordFields;
+import coffeeshout.global.redis.stream.StreamRecordHandler;
 import coffeeshout.global.redis.stream.StreamTracePropagator;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
@@ -88,6 +89,7 @@ class RedisStreamListenerStarterTest {
     private ObjectMapper objectMapper;
     private RedisStreamContainerRegistry containerRegistry;
     private MeterRegistry meterRegistry;
+    private StreamRecordHandler recordHandler;
     private RedisStreamListenerStarter starter;
 
     @BeforeEach
@@ -99,16 +101,14 @@ class RedisStreamListenerStarterTest {
 
         containerRegistry = new RedisStreamContainerRegistry();
         meterRegistry = new SimpleMeterRegistry();
+        recordHandler = new StreamRecordHandler(objectMapper, eventDispatcher, streamTracePropagator, meterRegistry);
         starter = new RedisStreamListenerStarter(
                 properties,
                 redisConnectionFactory,
                 stringRedisTemplate,
-                objectMapper,
-                eventDispatcher,
-                streamTracePropagator,
+                recordHandler,
                 applicationContext,
-                containerRegistry,
-                meterRegistry);
+                containerRegistry);
     }
 
     @Nested
@@ -363,7 +363,7 @@ class RedisStreamListenerStarterTest {
             final MapRecord<String, String, String> message = 메시지(objectMapper.writeValueAsString(event));
 
             // when
-            starter.onMessage(message);
+            recordHandler.handle(STREAM_KEY, message);
 
             // then
             final ArgumentCaptor<BaseEventDummy> captor = ArgumentCaptor.forClass(BaseEventDummy.class);
@@ -381,7 +381,7 @@ class RedisStreamListenerStarterTest {
                     .ofMap(Map.of(StreamRecordFields.LEGACY_RAW, objectMapper.writeValueAsString(event)));
 
             // when
-            starter.onMessage(message);
+            recordHandler.handle(STREAM_KEY, message);
 
             // then
             final ArgumentCaptor<BaseEventDummy> captor = ArgumentCaptor.forClass(BaseEventDummy.class);
@@ -396,7 +396,7 @@ class RedisStreamListenerStarterTest {
                     StreamRecords.newRecord().in(STREAM_KEY).ofMap(Map.of("unknown", "값"));
 
             // when & then
-            assertThatCode(() -> starter.onMessage(message)).doesNotThrowAnyException();
+            assertThatCode(() -> recordHandler.handle(STREAM_KEY, message)).doesNotThrowAnyException();
             verify(eventDispatcher, never()).handle(any(), any());
         }
 
@@ -406,7 +406,7 @@ class RedisStreamListenerStarterTest {
             final MapRecord<String, String, String> message = 메시지("json이 아닌 값");
 
             // when & then — 예외가 전파되면 Spring Data Redis가 구독을 취소할 수 있다
-            assertThatCode(() -> starter.onMessage(message)).doesNotThrowAnyException();
+            assertThatCode(() -> recordHandler.handle(STREAM_KEY, message)).doesNotThrowAnyException();
             verify(eventDispatcher, never()).handle(any(), any());
         }
 
@@ -419,7 +419,7 @@ class RedisStreamListenerStarterTest {
                     메시지(objectMapper.writeValueAsString(BaseEventDummy.페이로드("처리 실패 메시지")));
 
             // when & then — 예외가 전파되면 Spring Data Redis가 구독을 취소할 수 있다
-            assertThatCode(() -> starter.onMessage(message)).doesNotThrowAnyException();
+            assertThatCode(() -> recordHandler.handle(STREAM_KEY, message)).doesNotThrowAnyException();
         }
 
         // 컨슈머 정지 룰의 우변이다. 폴링이 살아 있다는 신호라 수신 시점에 센다.
@@ -431,7 +431,7 @@ class RedisStreamListenerStarterTest {
                     메시지(objectMapper.writeValueAsString(BaseEventDummy.페이로드("정상")));
 
             // when
-            starter.onMessage(message);
+            recordHandler.handle(STREAM_KEY, message);
 
             // then
             assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(1.0);
@@ -442,8 +442,9 @@ class RedisStreamListenerStarterTest {
         @Test
         void 역직렬화에_실패해도_소비_카운터는_증가한다() {
             // when
-            starter.onMessage(메시지("json이 아닌 값"));
-            starter.onMessage(StreamRecords.newRecord().in(STREAM_KEY).ofMap(Map.of("unknown", "값")));
+            recordHandler.handle(STREAM_KEY, 메시지("json이 아닌 값"));
+            recordHandler.handle(
+                    STREAM_KEY, StreamRecords.newRecord().in(STREAM_KEY).ofMap(Map.of("unknown", "값")));
 
             // then
             assertThat(소비_카운터(STREAM_KEY).count()).isEqualTo(2.0);

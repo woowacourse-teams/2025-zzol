@@ -18,7 +18,6 @@ const OUTBOUND_SECONDS_PER_ROOM = 4;
 const OUTBOUND_PER_PERIOD = 3;
 
 const ROOM_EVENTS_MAX_LENGTH = '1000';
-const ROOM_EVENTS_TTL_MILLIS = '600000';
 const ROOM_EVENTS_READ_COUNT = '100';
 const ROOM_EVENTS_BLOCK_MILLIS = '100';
 const OUTBOUND_MAX_LENGTH = '2000';
@@ -28,11 +27,6 @@ const OUTBOUND_STREAM = 'room:outbound';
 const DELTA_BYTES = 1580;
 const SNAPSHOT_BYTES = 142000;
 const OUTBOUND_BYTES = 1250;
-
-const ROOM_EVENTS_SCRIPT = `
-local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[1], '*', unpack(ARGV, 3))
-redis.call('PEXPIRE', KEYS[1], ARGV[2])
-return id`;
 
 const client = new redis.Client(VALKEY_URL);
 const entriesRead = new Counter('room_events_read');
@@ -95,17 +89,19 @@ export const options = {
 
 export async function setup() {
   await client.sendCommand('FLUSHALL');
-  const sha = await client.sendCommand('SCRIPT', 'LOAD', ROOM_EVENTS_SCRIPT);
+  for (let room = 0; room < ROOMS; room++) {
+    await client.sendCommand('XADD', roomEventsKey(room), '*', 'payload', 'opened');
+  }
   await resetValkeyStats(client);
-  return { sha, before: { takenAt: Date.now(), apps: {}, valkey: await readValkey(client) } };
+  return { before: { takenAt: Date.now(), apps: {}, valkey: await readValkey(client) } };
 }
 
-export async function roomTick(data) {
+export async function roomTick() {
   const iteration = exec.scenario.iterationInTest;
   const room = iteration % ROOMS;
   const seq = Math.floor(iteration / ROOMS);
   for (let player = 0; player < STEERS_PER_TICK; player++) {
-    await client.sendCommand('EVALSHA', data.sha, '1', roomEventsKey(room), ROOM_EVENTS_MAX_LENGTH, ROOM_EVENTS_TTL_MILLIS,
+    await client.sendCommand('XADD', roomEventsKey(room), 'NOMKSTREAM', 'MAXLEN', '~', ROOM_EVENTS_MAX_LENGTH, '*',
       'payload', steerPayload(room, player, seq), 'traceparent', TRACEPARENT);
   }
   for (let i = 0; i < DELTAS_PER_TICK; i++) {
@@ -208,8 +204,8 @@ export async function handleSummary(data) {
       `net in/out ${fixed(row.netInMbPerSecond, 2)}/${fixed(row.netOutMbPerSecond, 2)} MB/s, peak memory ${fixed(row.peakMemoryMb)} MB`,
     `clients ${valkey.connectedClientsAtEnd}, output buffer disconnections ${row.outputBufferDisconnections}, ` +
       `dropped iterations ${row.droppedIterations}, room events read ${row.roomEventsRead}`,
-    `client room tick (9 EVALSHA + 2 PUBLISH, sequential): ${trend(data, 'iteration_duration{scenario:roomTick}')}`,
-    `server: ${['evalsha', 'publish', 'xread', 'xadd'].map(latency).join(', ')}`,
+    `client room tick (9 XADD + 2 PUBLISH, sequential): ${trend(data, 'iteration_duration{scenario:roomTick}')}`,
+    `server: ${['publish', 'xread', 'xadd'].map(latency).join(', ')}`,
     `latency spikes over 1ms: ${valkey.latencySpikes.map(({ event, maxMs }) => `${event} max ${maxMs}ms`).join(', ') || 'none'}`,
   ].join('\n');
   return {

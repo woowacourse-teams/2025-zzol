@@ -62,6 +62,8 @@ Inbound 스레드 수는 세 가지를 비교했다.
 
 ## 결과
 
+> 개정(ADR-0041): 방 이벤트는 방을 소유한 인스턴스 하나만 소비한다. 아래의 "모든 인스턴스"는 그 인스턴스 하나를 뜻한다.
+
 - `WebSocketMessageBrokerConfig`의 Inbound 실행기는 스레드 1개다. 큐 길이는 `executor_queued_tasks{name="clientInboundChannelExecutor"}`로 본다.
 - 룰렛 Handler는 `pickRouletteWinner`를 쓰고, 소비 쪽은 `finishRoulette`가 true일 때만 저장하고 알린다.
 - 인스턴스가 여럿이어도 모든 인스턴스의 방이 `DONE`이 되고, 친구들에게 가는 방 참여 상태 알림도 모든 인스턴스에서 나간다.

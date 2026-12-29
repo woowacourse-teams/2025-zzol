@@ -1,6 +1,10 @@
 package coffeeshout.room.infra.messaging.handler;
 
+import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.RoomService;
+import coffeeshout.room.domain.event.QrCodeStatusRequestedEvent;
+import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.room.ui.response.QrCodeStatusResponse;
 import coffeeshout.websocket.LoggingSimpMessagingTemplate;
 import coffeeshout.websocket.ui.WebSocketResponse;
@@ -24,6 +28,8 @@ public class QrCodeSubscriptionHandler {
     private static final long SUBSCRIPTION_DELAY_MS = 200;
 
     private final RoomService roomService;
+    private final RoomOwnership roomOwnership;
+    private final StreamPublisher streamPublisher;
     private final LoggingSimpMessagingTemplate messagingTemplate;
     private final PathMatcher pathMatcher;
 
@@ -46,11 +52,22 @@ public class QrCodeSubscriptionHandler {
                 return;
             }
 
+            if (!roomOwnership.owns(joinCode)) {
+                streamPublisher.publish(RoomStreamKey.BROADCAST, new QrCodeStatusRequestedEvent(joinCode));
+                return;
+            }
+
             final QrCodeStatusResponse qrCodeStatus = roomService.getQrCodeStatus(joinCode);
 
             CompletableFuture.delayedExecutor(SUBSCRIPTION_DELAY_MS, TimeUnit.MILLISECONDS)
                     .execute(() -> sendQrCodeStatus(destination, sessionId, joinCode, qrCodeStatus));
         }
+    }
+
+    public void sendCurrentStatus(String joinCode) {
+        final QrCodeStatusResponse qrCodeStatus = roomService.getQrCodeStatus(joinCode);
+        messagingTemplate.convertAndSend(
+                "/topic/room/" + joinCode + "/qr-code", WebSocketResponse.success(qrCodeStatus));
     }
 
     private void sendQrCodeStatus(

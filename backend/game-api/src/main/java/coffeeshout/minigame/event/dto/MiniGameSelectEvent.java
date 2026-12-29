@@ -1,6 +1,6 @@
 package coffeeshout.minigame.event.dto;
 
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import coffeeshout.minigame.domain.MiniGameType;
 import java.time.Instant;
 import java.util.List;
@@ -14,7 +14,7 @@ public record MiniGameSelectEvent(
         List<MiniGameType> miniGameTypes,
         // 비동기 Consumer 처리 실패 시 에러를 되돌려 보낼 WebSocket Principal 이름(요청 클라이언트 식별). 없으면 null.
         String principalName)
-        implements BaseEvent {
+        implements RoomScopedEvent {
 
     public MiniGameSelectEvent(String joinCode, String hostName, List<MiniGameType> miniGameTypes) {
         this(joinCode, hostName, miniGameTypes, null);

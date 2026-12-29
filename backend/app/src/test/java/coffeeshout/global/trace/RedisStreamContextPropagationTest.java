@@ -7,8 +7,10 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
 
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.redis.room.RoomEventStream;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.global.redis.stream.StreamRecordFields;
 import coffeeshout.global.redis.stream.StreamTracePropagator;
@@ -66,6 +68,9 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
     RoomRepository roomRepository;
 
     @Autowired
+    RoomEventStreamFixture roomEventStreamFixture;
+
+    @Autowired
     ObservationRegistry observationRegistry;
 
     @Autowired
@@ -88,6 +93,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
         Room testRoom = RoomFixture.호스트_꾹이();
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);
     }
 
     /**
@@ -96,7 +102,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
      */
     private String findPublishedTraceparent(String guestName) {
         List<MapRecord<String, Object, Object>> records =
-                stringRedisTemplate.opsForStream().range(RoomStreamKey.BROADCAST.getRedisKey(), Range.unbounded());
+                stringRedisTemplate.opsForStream().range(RoomEventStream.key(joinCode), Range.unbounded());
 
         MapRecord<String, Object, Object> published = records.stream()
                 .filter(record -> {

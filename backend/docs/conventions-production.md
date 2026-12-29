@@ -78,8 +78,9 @@ CoffeeShoutException (abstract)
 ## 도메인 이벤트 작성
 
 - 이벤트는 record로 정의하고 `BaseEvent`를 구현한다
+- 방의 상태를 읽거나 바꾸는 이벤트는 `BaseEvent` 대신 `RoomScopedEvent`를 구현한다. 그 방을 소유한 인스턴스만 처리한다. `BaseEvent`로 두면 모든 인스턴스가 처리한다. `joinCode`를 가진 이벤트가 `RoomScopedEvent`가 아니면 ArchUnit이 막는다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
 - UUID인 `eventId`와 `Instant.now()` 값인 `timestamp`는 보조 생성자 또는 `of()` 같은 정적 팩토리가 채운다. 호출자는 도메인 필드만 넘긴다
-- 분산 추적은 인프라 경계(`StreamPublisher`/`RedisStreamListenerStarter`)가 W3C `traceparent` 캐리어로 자동 전파한다. 이벤트에 트레이싱 코드를 넣지 않는다 ([ADR-0021](adr/0021-trace-propagation-traceparent.md))
+- 분산 추적은 인프라 경계(`StreamPublisher`/`StreamRecordHandler`)가 W3C `traceparent` 캐리어로 자동 전파한다. 이벤트에 트레이싱 코드를 넣지 않는다 ([ADR-0021](adr/0021-trace-propagation-traceparent.md))
 
 > **외부 의존성 주입 원칙과의 관계**: `eventId`·`timestamp`는 "이벤트가 생성된 사실 자체"를 기록하는 메타데이터이므로, 비즈니스 로직 테스트의 격리 대상이 아니다. 이벤트 생성 시점이 테스트에 영향을 준다면 이벤트 객체 자체보다 그것을 소비하는 쪽의 설계를 먼저 검토한다.
 

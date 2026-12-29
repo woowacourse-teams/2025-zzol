@@ -96,6 +96,9 @@ room:
   qr:
     prefix: https://coffee-shout.com/join/
 
+room-ownership:
+  ttl: 70m
+
 otel:
   exporter:
     otlp:
@@ -112,7 +115,6 @@ websocket:
     max-length: 100
     stream-ttl-seconds: 3600
     dedup-ttl-seconds: 1
-
 
 admin:
   auth:

@@ -2,12 +2,16 @@ package coffeeshout.wormgame.infra.messaging;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.websocket.LoggingSimpMessagingTemplate;
 import coffeeshout.websocket.docs.WsQueue;
 import coffeeshout.websocket.ui.WebSocketResponse;
 import coffeeshout.wormgame.application.WormGameService;
 import coffeeshout.wormgame.application.response.WormSnapshotResponse;
+import coffeeshout.wormgame.domain.event.WormSnapshotRequestedEvent;
+import coffeeshout.wormgame.infra.WormGameStreamKey;
 import java.security.Principal;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -33,6 +37,8 @@ public class WormSnapshotSubscriptionHandler {
     private final GameSessionService gameSessionService;
     private final WormGameService wormGameService;
     private final LoggingSimpMessagingTemplate messagingTemplate;
+    private final RoomOwnership roomOwnership;
+    private final StreamPublisher streamPublisher;
     private final PathMatcher pathMatcher = new AntPathMatcher();
 
     @EventListener
@@ -52,14 +58,25 @@ public class WormSnapshotSubscriptionHandler {
             return;
         }
         final JoinCode joinCode = parseJoinCode(destination);
-        if (joinCode == null || gameSessionService.findSession(joinCode).isEmpty()) {
-            return; // 형식이 안 맞거나 게임을 쥔 인스턴스가 아니다(배포 창 재접속은 종료 후 복귀로 수용)
+        if (joinCode == null) {
+            return;
+        }
+        if (!roomOwnership.owns(joinCode.getValue())) {
+            streamPublisher.publish(
+                    WormGameStreamKey.EVENTS, new WormSnapshotRequestedEvent(joinCode.getValue(), principal.getName()));
+            return;
+        }
+        sendSnapshot(joinCode, principal.getName());
+    }
+
+    public void sendSnapshot(JoinCode joinCode, String principalName) {
+        if (gameSessionService.findSession(joinCode).isEmpty()) {
+            return;
         }
         try {
             final WormSnapshotResponse snapshot =
                     WormSnapshotResponse.from(wormGameService.snapshot(joinCode.getValue()));
-            messagingTemplate.convertAndSendToUser(
-                    principal.getName(), SNAPSHOT_QUEUE, WebSocketResponse.success(snapshot));
+            messagingTemplate.convertAndSendToUser(principalName, SNAPSHOT_QUEUE, WebSocketResponse.success(snapshot));
         } catch (BusinessException e) {
             log.debug("아직 지렁이 게임이 없어 스냅샷을 건너뜀: joinCode={}", joinCode);
         }

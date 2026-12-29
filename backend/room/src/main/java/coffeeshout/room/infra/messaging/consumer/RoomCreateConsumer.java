@@ -14,6 +14,6 @@ public class RoomCreateConsumer implements Consumer<RoomLifecycleEvent.Created> 
 
     @Override
     public void accept(RoomLifecycleEvent.Created event) {
-        roomService.createRoom(event);
+        roomService.scheduleRoomRemoval(event);
     }
 }

@@ -152,7 +152,7 @@ class GameSessionServiceTest {
         @Test
         @DisplayName("세션이 없으면 NOT_EXIST 예외가 발생한다(지연 생성 없음 — Option B)")
         void 세션이_없으면_예외가_발생한다() {
-            // 세션은 방 생성 시 GameSessionInitConsumer가 권위 있는 호스트로 사전 생성한다.
+            // 세션은 방 생성 시 GameSessionInitListener가 권위 있는 호스트로 사전 생성한다.
             // 지연 생성을 제거했으므로 select가 init보다 먼저 도달하면 거짓 호스트를 신뢰하지 않고 거부한다.
             final GameSessionService sut = serviceWithFactories(MiniGameType.CARD_GAME, MiniGameType.RACING_GAME);
             final MiniGameSelectEvent event = new MiniGameSelectEvent(

@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
 import coffeeshout.RoomModuleIntegrationTest;
+import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.event.RoomJoinEvent;
-import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.repository.RoomRepository;
 import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
@@ -23,6 +23,9 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
     RoomRepository roomRepository;
 
     @Autowired
+    RoomEventStreamFixture roomEventStreamFixture;
+
+    @Autowired
     StreamPublisher streamPublisher;
 
     private String joinCode;
@@ -32,6 +35,7 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
         final Room testRoom = RoomFixture.호스트_꾹이();
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);
     }
 
     @Nested
@@ -51,13 +55,9 @@ class RoomEnterStreamProducerTest extends RoomModuleIntegrationTest {
                         Room updatedRoom = roomRepository
                                 .findByJoinCode(new JoinCode(joinCode))
                                 .orElseThrow();
-                        Player result = updatedRoom.getPlayers().stream()
-                                .filter(player ->
-                                        playerName.equals(player.getName().value()))
-                                .findFirst()
-                                .orElseThrow(() -> new IllegalStateException("플레이어가 추가되지 않음"));
-
-                        assertThat(result.getName().value()).isEqualTo(playerName);
+                        assertThat(updatedRoom.getPlayers())
+                                .extracting(player -> player.getName().value())
+                                .contains(playerName);
                     });
         }
 

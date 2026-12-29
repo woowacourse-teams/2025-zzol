@@ -1,0 +1,136 @@
+x-app: &app
+  build:
+    context: ${APP_SRC:-..}/app/build/libs
+    dockerfile: ../../../docker/app/Dockerfile
+  image: loadtest-app:${APP_TAG:-current}
+  environment:
+    JAVA_OPTS: ${JAVA_OPTS:--Xms1200m -Xmx1200m}
+    SPRING_PROFILES_ACTIVE: local
+    SPRING_DOCKER_COMPOSE_ENABLED: "false"
+    SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/coffee_shout?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=Asia/Seoul
+    SPRING_DATASOURCE_USERNAME: root
+    SPRING_DATASOURCE_PASSWORD: loadtest
+    SPRING_DATA_REDIS_HOST: valkey
+    SPRING_JPA_HIBERNATE_DDL_AUTO: validate
+    SPRING_JPA_PROPERTIES_HIBERNATE_SHOW_SQL: "false"
+    SPRING_JPA_PROPERTIES_HIBERNATE_FORMAT_SQL: "false"
+    SPRING_FLYWAY_ENABLED: "true"
+    SPRING_FLYWAY_BASELINE_ON_MIGRATE: "true"
+    USER_EMAIL_ENCRYPTION_KEY: loadtest-email-encryption-key-32-chars
+    USER_EMAIL_HMAC_KEY: loadtest-email-hmac-key-at-least-32-chars
+    GEMINI_API_KEY: unused
+    GEMINI_ZZOL_BOT_API_KEY: unused
+    ZZOL_BOT_MONITOR_ENABLED: "false"
+    OUTBOX_RELAY_DELAY: 500
+    LOGGING_LEVEL_COFFEESHOUT: INFO
+    TZ: Asia/Seoul
+  healthcheck:
+    test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health/readiness | grep -q UP"]
+    interval: 5s
+    timeout: 3s
+    retries: 40
+    start_period: 20s
+  cpus: ${APP_CPUS:-2}
+  mem_limit: ${APP_MEMORY:-2g}
+
+services:
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: loadtest
+      MYSQL_DATABASE: coffee_shout
+      TZ: Asia/Seoul
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    tmpfs:
+      - /var/lib/mysql
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-ploadtest", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+    cpus: 1
+    mem_limit: 1g
+
+  valkey:
+    image: valkey/valkey:8
+    command: valkey-server --save "" --appendonly no --latency-monitor-threshold 1
+    cpus: ${VALKEY_CPUS:-1}
+    mem_limit: ${VALKEY_MEMORY:-512m}
+
+  valkey-latency:
+    image: valkey/valkey:8
+    profiles: ["probe"]
+    command: valkey-cli -h valkey --latency-history -i 10
+    depends_on:
+      - valkey
+    cpus: 0.5
+    mem_limit: 64m
+
+  app1:
+    <<: *app
+    hostname: app1
+    ports:
+      - "18081:8080"
+    depends_on:
+      mysql:
+        condition: service_healthy
+      valkey:
+        condition: service_started
+
+  app2:
+    <<: *app
+    hostname: app2
+    ports:
+      - "18082:8080"
+    depends_on:
+      app1:
+        condition: service_healthy
+
+  app3:
+    <<: *app
+    hostname: app3
+    profiles: ["three"]
+    ports:
+      - "18083:8080"
+    depends_on:
+      app2:
+        condition: service_healthy
+
+  nginx:
+    image: nginx:1.30.2
+    volumes:
+      - ./nginx/${NGINX_CONF:-default.conf}:/etc/nginx/conf.d/default.conf:ro
+      - ../docker/nginx/conf/proxy-http.inc:/etc/nginx/prod/proxy-http.inc:ro
+      - ../docker/nginx/conf/proxy-ws.inc:/etc/nginx/prod/proxy-ws.inc:ro
+    ports:
+      - "18080:80"
+    depends_on:
+      app2:
+        condition: service_healthy
+    cpus: 1
+    mem_limit: 256m
+
+  k6:
+    image: grafana/k6:2.4.0
+    profiles: ["k6"]
+    working_dir: /loadtest
+    entrypoint: ["k6"]
+    environment:
+      TARGETS: ${TARGETS:-http://app1:8080,http://app2:8080}
+      ROUTING: ${ROUTING:-owner}
+      LB_URL: ${LB_URL:-http://nginx:80}
+      VALKEY_ADDR: ${VALKEY_ADDR:-valkey:6379}
+      ROOMS: ${ROOMS:-2}
+      PLAYERS: ${PLAYERS:-4}
+      INSTANCES: ${INSTANCES:-2}
+      DURATION: ${DURATION:-60s}
+      LABEL: ${LABEL:-current}
+    volumes:
+      - ./k6:/loadtest/k6:ro
+      - ./results:/loadtest/results
+      - k6-home:/home/k6
+    cpus: ${K6_CPUS:-2}
+    mem_limit: 1g
+
+volumes:
+  k6-home:

@@ -1,13 +1,13 @@
 package coffeeshout.room.domain.event;
 
-import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.RoomScopedEvent;
 import coffeeshout.room.domain.QrCodeStatus;
 import java.time.Instant;
 import java.util.UUID;
 
 public record QrCodeStatusEvent(
         String eventId, Instant timestamp, String joinCode, QrCodeStatus status, String qrCodeUrl)
-        implements BaseEvent {
+        implements RoomScopedEvent {
 
     public QrCodeStatusEvent(String joinCode, QrCodeStatus status, String qrCodeUrl) {
         this(

@@ -1,14 +1,16 @@
 package coffeeshout.global.redis.config;
 
 import io.lettuce.core.ClientOptions;
+import io.lettuce.core.api.StatefulConnection;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.data.redis.connection.ReactiveRedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.connection.RedisStandaloneConfiguration;
-import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
 import org.springframework.data.redis.connection.lettuce.LettuceConnectionFactory;
+import org.springframework.data.redis.connection.lettuce.LettucePoolingClientConfiguration;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 import org.springframework.data.redis.serializer.RedisSerializer;
@@ -26,6 +28,8 @@ public class RedisConfig {
      */
     static final int REQUEST_QUEUE_SIZE = 10_000;
 
+    static final int BLOCKING_CONNECTION_POOL_SIZE = 64;
+
     private final RedisProperties redisProperties;
 
     /**
@@ -37,8 +41,13 @@ public class RedisConfig {
         final RedisStandaloneConfiguration redisStandaloneConfiguration =
                 new RedisStandaloneConfiguration(redisProperties.host(), redisProperties.port());
 
-        final LettuceClientConfiguration.LettuceClientConfigurationBuilder clientConfig =
-                LettuceClientConfiguration.builder()
+        final GenericObjectPoolConfig<StatefulConnection<?, ?>> pool = new GenericObjectPoolConfig<>();
+        pool.setMaxTotal(BLOCKING_CONNECTION_POOL_SIZE);
+        pool.setMaxIdle(BLOCKING_CONNECTION_POOL_SIZE);
+
+        final LettucePoolingClientConfiguration.LettucePoolingClientConfigurationBuilder clientConfig =
+                LettucePoolingClientConfiguration.builder()
+                        .poolConfig(pool)
                         .clientOptions(ClientOptions.builder()
                                 .requestQueueSize(REQUEST_QUEUE_SIZE)
                                 .build());

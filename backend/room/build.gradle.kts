@@ -41,7 +41,9 @@ dependencies {
     annotationProcessor("jakarta.persistence:jakarta.persistence-api")
 
     testFixturesImplementation(project(":game-api"))
+    testFixturesImplementation(project(":infra"))
     testFixturesImplementation("org.springframework.boot:spring-boot-test")
+    testFixturesImplementation("org.springframework.boot:spring-boot-starter-data-redis")
     testImplementation(project(":test-support"))
     testImplementation(testFixtures(project(":profanity")))
     testImplementation(testFixtures(project(":user")))

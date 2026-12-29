@@ -61,7 +61,7 @@ public class GameSessionService {
     }
 
     /**
-     * 방 존재 여부를 세션 존재로 판별한다. 방 생성 시 {@code GameSessionInitConsumer}가 세션을
+     * 방 존재 여부를 세션 존재로 판별한다. 방 생성 시 {@code GameSessionInitListener}가 세션을
      * 사전 생성하므로(ADR-0025 결정 6) 세션 존재 = 방 존재이며, {@code :room} 조회 없이 판별할 수 있다.
      */
     public boolean existsByJoinCode(JoinCode joinCode) {
@@ -69,12 +69,11 @@ public class GameSessionService {
     }
 
     /**
-     * 선택된 게임 목록을 통째로 교체한다. 세션은 방 생성 시 {@code GameSessionInitConsumer}가
+     * 선택된 게임 목록을 통째로 교체한다. 세션은 방 생성 시 {@code GameSessionInitListener}가
      * 권위 있는 호스트({@code RoomLifecycleEvent.Created}의 hostName)로 사전 생성하므로 여기서는 반드시 존재한다고
      * 가정한다(지연 생성 폴백 없음 — ADR-0025 결정 4/Option B). 호스트 검증을 GameSession이 단독 수행하려면
-     * 세션 host가 select 이벤트의 주장값이 아니라 방 생성 시점의 권위값이어야 하기 때문이다. init보다 select가
-     * 먼저 도달하는 극히 짧은 창에서는 {@code getSession}이 예외를 던져 {@code EventDispatcher}가 격리·스킵하고,
-     * 클라이언트의 재전송으로 복구된다(거짓 호스트를 신뢰하는 대신 일시 거부).
+     * 세션 host가 select 이벤트의 주장값이 아니라 방 생성 시점의 권위값이어야 하기 때문이다. 세션은 방 생성
+     * 응답보다 먼저 만들어지므로 select가 먼저 도달하지 않는다.
      */
     public void updateGames(MiniGameSelectEvent event) {
         final JoinCode joinCode = new JoinCode(event.joinCode());

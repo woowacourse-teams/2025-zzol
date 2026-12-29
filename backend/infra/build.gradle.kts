@@ -10,6 +10,7 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-aspectj")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-data-redis")
+    implementation("org.apache.commons:commons-pool2")
     // Ip 값 객체의 IPv4/IPv6 검증용 — Lettuce가 이미 runtime에 포함하므로 새 jar 추가 없음
     implementation("io.netty:netty-common")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")

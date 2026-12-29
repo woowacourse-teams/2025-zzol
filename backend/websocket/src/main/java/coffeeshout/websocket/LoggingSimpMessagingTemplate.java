@@ -1,13 +1,22 @@
 package coffeeshout.websocket;
 
+import coffeeshout.websocket.outbound.OutboundMessage;
+import coffeeshout.websocket.outbound.OutboundRelay;
 import coffeeshout.websocket.ui.WebSocketResponse;
 import io.micrometer.observation.annotation.Observed;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.messaging.Message;
+import org.springframework.messaging.MessageHeaders;
+import org.springframework.messaging.converter.MessageConverter;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
+import org.springframework.messaging.support.MessageBuilder;
 import org.springframework.stereotype.Component;
+import org.springframework.util.MimeType;
+import org.springframework.util.StringUtils;
 
 @Component
 @Slf4j
@@ -16,6 +25,7 @@ public class LoggingSimpMessagingTemplate {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final WsRecoveryService wsRecoveryService;
+    private final ObjectProvider<OutboundRelay> outboundRelay;
 
     // destination 패턴: /topic/room/{joinCode} 또는 /topic/room/{joinCode}/...
     private static final Pattern ROOM_DESTINATION_PATTERN = Pattern.compile("/topic/room/([^/]+)(?:/.*)?");
@@ -30,18 +40,18 @@ public class LoggingSimpMessagingTemplate {
                 final String streamId = wsRecoveryService.save(joinCode, destination, response);
                 if (streamId == null) {
                     log.warn("복구 메시지 저장 실패: joinCode={}, destination={}", joinCode, destination);
-                    messagingTemplate.convertAndSend(destination, response);
+                    send(destination, null, response, false);
                     return;
                 }
                 WebSocketResponse<?> responseWithId = response.withId(streamId);
 
-                messagingTemplate.convertAndSend(destination, responseWithId);
+                send(destination, null, responseWithId, false);
                 return;
             }
         }
 
         // 복구 대상이 아닌 경우 그대로 전송
-        messagingTemplate.convertAndSend(destination, payload);
+        send(destination, null, payload, false);
     }
 
     /**
@@ -51,19 +61,70 @@ public class LoggingSimpMessagingTemplate {
      */
     @Observed(name = "websocket.send.transient")
     public void convertAndSendTransient(String destination, Object payload) {
-        messagingTemplate.convertAndSend(destination, payload);
+        send(destination, null, payload, true);
     }
 
     @Observed(name = "websocket.send.toUser")
     public void convertAndSendToUser(String userName, String destination, Object payload) {
         // 개인 메시지는 복구 대상 제외
-        messagingTemplate.convertAndSendToUser(userName, destination, payload);
+        send(destination, userName, payload, false);
     }
 
     @Observed(name = "websocket.send.error")
     public void convertAndSendError(String userName, String errorMessage) {
         // 에러 메시지는 복구 대상 제외
+        send("/queue/errors", userName, WebSocketResponse.error(errorMessage), false);
+    }
+
+    @Observed(name = "websocket.send.error.local")
+    public void convertAndSendErrorLocally(String userName, String errorMessage) {
         messagingTemplate.convertAndSendToUser(userName, "/queue/errors", WebSocketResponse.error(errorMessage));
+    }
+
+    public void deliverLocally(OutboundMessage outbound) {
+        final Message<byte[]> message = MessageBuilder.withPayload(outbound.payload())
+                .setHeader(MessageHeaders.CONTENT_TYPE, MimeType.valueOf(outbound.contentType()))
+                .build();
+        if (outbound.user() == null) {
+            messagingTemplate.send(outbound.destination(), message);
+            return;
+        }
+        messagingTemplate.send(userDestination(outbound.user(), outbound.destination()), message);
+    }
+
+    private void send(String destination, String user, Object payload, boolean transientMessage) {
+        final OutboundRelay relay = outboundRelay.getIfAvailable();
+        final MessageConverter converter = messagingTemplate.getMessageConverter();
+        if (relay == null || converter == null) {
+            sendLocally(destination, user, payload);
+            return;
+        }
+        final Message<?> converted = converter.toMessage(payload, null);
+        if (converted == null || !(converted.getPayload() instanceof byte[] bytes)) {
+            throw new IllegalStateException("WebSocket 메시지를 직렬화하지 못했습니다: destination=" + destination);
+        }
+        final MimeType contentType = converted.getHeaders().get(MessageHeaders.CONTENT_TYPE, MimeType.class);
+        final OutboundMessage outbound = new OutboundMessage(
+                destination, user, bytes, contentType == null ? "application/json" : contentType.toString());
+        if (transientMessage) {
+            relay.relayTransient(outbound);
+            return;
+        }
+        relay.relay(outbound);
+    }
+
+    private void sendLocally(String destination, String user, Object payload) {
+        if (user == null) {
+            messagingTemplate.convertAndSend(destination, payload);
+            return;
+        }
+        messagingTemplate.convertAndSendToUser(user, destination, payload);
+    }
+
+    private String userDestination(String user, String destination) {
+        final String prefix = messagingTemplate.getUserDestinationPrefix();
+        final String path = destination.startsWith("/") ? destination : "/" + destination;
+        return prefix + StringUtils.replace(user, "/", "%2F") + path;
     }
 
     /**

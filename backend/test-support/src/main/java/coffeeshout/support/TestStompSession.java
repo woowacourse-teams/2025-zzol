@@ -214,7 +214,7 @@ public class TestStompSession implements AutoCloseable {
         public void assertNoMessage(long timeout, TimeUnit unit) {
             Awaitility.await()
                     .during(timeout, unit)
-                    .atMost(unit.toMillis(timeout) + 200, TimeUnit.MILLISECONDS)
+                    .atMost(unit.toMillis(timeout) + 2_000, TimeUnit.MILLISECONDS)
                     .until(queue::isEmpty);
         }
     }

@@ -6,7 +6,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public enum RoomStreamKey implements StreamKey {
     BROADCAST("room"),
-    JOIN("room:join");
+    JOIN("room:join"),
+    OUTBOUND("room:outbound");
 
     private final String redisKey;
 

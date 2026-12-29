@@ -19,10 +19,15 @@ public class TestDataHelper {
 
     private final RoomRepository roomRepository;
     private final RoomEntityRepository roomEntityRepository;
+    private final RoomEventStreamFixture roomEventStreamFixture;
 
-    public TestDataHelper(RoomRepository roomRepository, RoomEntityRepository roomEntityRepository) {
+    public TestDataHelper(
+            RoomRepository roomRepository,
+            RoomEntityRepository roomEntityRepository,
+            RoomEventStreamFixture roomEventStreamFixture) {
         this.roomRepository = roomRepository;
         this.roomEntityRepository = roomEntityRepository;
+        this.roomEventStreamFixture = roomEventStreamFixture;
     }
 
     /**
@@ -40,19 +45,23 @@ public class TestDataHelper {
         final Room room = new Room(joinCode, new PlayerName(host.getName()), host.getUserId(), DEFAULT_ROULETTE_WEIGHT);
         gamers.stream().skip(1).forEach(gamer -> room.joinGuest(new PlayerName(gamer.getName()), gamer.getUserId()));
         room.getPlayers().forEach(player -> player.updateReadyState(true));
-        roomRepository.save(room);
         roomEntityRepository.save(new RoomEntity(joinCode.getValue()));
-        return room;
+        return saveOwnedRoom(room);
     }
 
     public Room 방_생성(JoinCode joinCode, PlayerName hostName) {
         Room room = new Room(joinCode, hostName, DEFAULT_ROULETTE_WEIGHT);
-        return roomRepository.save(room);
+        return saveOwnedRoom(room);
     }
 
     public Room 진행중인_방_생성(JoinCode joinCode, PlayerName hostName) {
         Room room = new Room(joinCode, hostName, DEFAULT_ROULETTE_WEIGHT);
         ReflectionTestUtils.setField(room, "roomState", RoomState.PLAYING);
+        return saveOwnedRoom(room);
+    }
+
+    private Room saveOwnedRoom(Room room) {
+        roomEventStreamFixture.방을_소유하고_스트림을_연다(room.getJoinCode().getValue());
         return roomRepository.save(room);
     }
 

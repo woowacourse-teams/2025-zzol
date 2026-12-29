@@ -100,6 +100,7 @@ public class RoomService {
             room = roomCommandService.saveIfAbsentRoom(
                     joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
             streamPublisher.publish(RoomStreamKey.BROADCAST, event);
+            eventPublisher.publishEvent(event);
         } catch (RuntimeException e) {
             roomCommandService.delete(joinCode);
             roomOwnership.release(joinCode.getValue());

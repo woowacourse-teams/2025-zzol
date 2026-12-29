@@ -2,13 +2,12 @@ package coffeeshout.room;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.awaitility.Awaitility.await;
 
 import coffeeshout.fixture.RoomEventStreamFixture;
 import coffeeshout.fixture.RoomFixture;
+import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
-import coffeeshout.gamecommon.RoomLifecycleEvent;
-import coffeeshout.global.redis.stream.StreamPublisher;
+import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
 import coffeeshout.minigame.domain.MiniGameType;
 import coffeeshout.minigame.ui.request.CommandType;
@@ -21,7 +20,6 @@ import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.player.PlayerType;
 import coffeeshout.room.domain.repository.RoomRepository;
 import coffeeshout.room.domain.service.JoinCodeGenerator;
-import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.room.infra.persistence.PlayerEntity;
 import coffeeshout.room.infra.persistence.PlayerJpaRepository;
 import coffeeshout.room.infra.persistence.RoomEntity;
@@ -35,7 +33,6 @@ import coffeeshout.room.ui.response.WinnerResponse;
 import coffeeshout.support.TestStompSession;
 import coffeeshout.support.app.WebSocketIntegrationTestSupport;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -62,7 +59,6 @@ class RoomWebSocketControllerTest extends WebSocketIntegrationTestSupport {
             @Autowired PlayerJpaRepository playerJpaRepository,
             @Autowired PlatformTransactionManager transactionManager,
             @Autowired JoinCodeGenerator joinCodeGenerator,
-            @Autowired StreamPublisher streamPublisher,
             @Autowired GameSessionRepository gameSessionRepository,
             @Autowired RoomEventStreamFixture roomEventStreamFixture)
             throws Exception {
@@ -90,14 +86,8 @@ class RoomWebSocketControllerTest extends WebSocketIntegrationTestSupport {
             });
         });
 
-        // 게임 선택 흐름은 GameSession 사전 생성을 전제하므로(ADR-0025 결정 4), 실제 방 생성과 동일하게
-        // RoomLifecycleEvent.Created를 스트림에 발행해 GameSessionInitConsumer가 권위 있는 호스트로 세션을 만들도록 한다.
-        streamPublisher.publish(
-                RoomStreamKey.BROADCAST,
-                new RoomLifecycleEvent.Created(host.getName().value(), joinCode.getValue()));
-
-        // 비동기 컨슈머의 세션 생성 완료를 보장한 뒤 진행한다.
-        await().atMost(5, TimeUnit.SECONDS).until(() -> gameSessionRepository.existsByJoinCode(joinCode));
+        gameSessionRepository.save(
+                new GameSession(joinCode, Gamer.guest(host.getName().value())));
 
         session = createSession(joinCode, host.getName());
     }

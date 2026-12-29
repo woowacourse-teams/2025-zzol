@@ -89,6 +89,23 @@ class RoomRestControllerTest extends IntegrationTestSupport {
         }
 
         @Test
+        void 방을_만든_직후에_선택된_미니게임을_조회할_수_있다() throws Exception {
+            // given
+            final String response = mockMvc.perform(post("/rooms")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(new RoomEnterRequest("테스트유저"))))
+                    .andReturn()
+                    .getResponse()
+                    .getContentAsString();
+            final String joinCode =
+                    objectMapper.readValue(response, RoomCreateResponse.class).joinCode();
+
+            // when & then
+            mockMvc.perform(get("/rooms/minigames/selected").param("joinCode", joinCode))
+                    .andExpect(status().isOk());
+        }
+
+        @Test
         void 플레이어_이름이_없는_경우_400_에러를_반환한다() throws Exception {
             // given
             RoomEnterRequest request = new RoomEnterRequest(null);
@@ -390,8 +407,7 @@ class RoomRestControllerTest extends IntegrationTestSupport {
 
         @Test
         void 특정_방의_선택된_미니게임_목록을_조회할_수_있다() throws Exception {
-            // given - POST /rooms 후 세션 생성은 GameSessionInitConsumer가 비동기로 수행하므로(ADR-0025)
-            // 레이스를 피하기 위해 방·세션을 리포지토리에 직접 저장한다
+            // given
             Room 호스트_꾹이 = RoomFixture.호스트_꾹이();
             roomRepository.save(호스트_꾹이);
             Gamer host = Gamer.guest(호스트_꾹이.getHost().getName().value());

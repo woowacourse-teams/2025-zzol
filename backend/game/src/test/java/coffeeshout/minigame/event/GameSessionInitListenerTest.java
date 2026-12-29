@@ -1,4 +1,4 @@
-package coffeeshout.minigame.infra.messaging.consumer;
+package coffeeshout.minigame.event;
 
 import static org.mockito.BDDMockito.then;
 
@@ -15,17 +15,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 @ExtendWith(MockitoExtension.class)
-class GameSessionInitConsumerTest {
+class GameSessionInitListenerTest {
 
     @Mock
     private GameSessionService gameSessionService;
 
     @InjectMocks
-    private GameSessionInitConsumer consumer;
+    private GameSessionInitListener listener;
 
     @Nested
-    @DisplayName("방 생성 이벤트 처리(accept)")
-    class Accept {
+    @DisplayName("방 생성 이벤트 처리")
+    class OnRoomCreated {
 
         @Test
         @DisplayName("이벤트의 hostName으로 게스트 Gamer를 구성해 세션을 초기화한다")
@@ -34,7 +34,7 @@ class GameSessionInitConsumerTest {
             final RoomLifecycleEvent.Created event = new RoomLifecycleEvent.Created("꾹이", "ABCD");
 
             // when
-            consumer.accept(event);
+            listener.onRoomCreated(event);
 
             // then
             then(gameSessionService).should().initSession(new JoinCode("ABCD"), Gamer.guest("꾹이"));

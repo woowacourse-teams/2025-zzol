@@ -20,8 +20,7 @@ public class EventDispatcher {
     private final RedisStreamLatencyMetricService latencyMetricService;
     private final RoomOwnership roomOwnership;
 
-    // 동일 이벤트 타입의 Consumer 전체에 팬아웃한다 (ADR-0025 결정 6 — 예: RoomLifecycleEvent.Created를
-    // RoomCreateConsumer와 GameSessionInitConsumer가 함께 처리). 한 Consumer의 실패가
+    // 동일 이벤트 타입의 Consumer 전체에 팬아웃한다 (ADR-0025 결정 6). 한 Consumer의 실패가
     // 나머지 Consumer의 이벤트 수신을 막지 않도록 개별 격리한다
     public void handle(String streamKey, BaseEvent event) {
         recordLatency(streamKey, event);

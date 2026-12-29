@@ -38,11 +38,12 @@ public class MemberMiniGameRecordQueryAdapter implements MemberMiniGameRecordQue
     private static final long FINISH_SCORE_CEILING = 1_000_000L;
 
     /** 네 게임의 완주 행만 고르는 조건. 회원 본인 집계와 전체 회원 집계가 같은 경계를 쓴다. */
-    private static final BooleanExpression COMPLETED = RESULT.miniGameType
+    static final BooleanExpression COMPLETED = RESULT.miniGameType
             .in(RECORD_TYPES)
             .and(RESULT.miniGameType.eq(BLOCK_STACKING).or(RESULT.score.lt(FINISH_SCORE_CEILING)));
 
     private final JPAQueryFactory queryFactory;
+    private final ScoreDistributionCache distributionCache;
 
     @Override
     public MiniGameRecords findByUserId(long userId) {
@@ -64,24 +65,8 @@ public class MemberMiniGameRecordQueryAdapter implements MemberMiniGameRecordQue
                 .stream()
                 .collect(Collectors.toMap(row -> row.get(RESULT.miniGameType), Function.identity()));
 
-        // ponytail: 회원 수만큼 행을 읽는다. 회원이 수만 명이 되면 윈도 함수로 바꾼다.
-        final Map<MiniGameType, List<Tuple>> members = queryFactory
-                .select(
-                        RESULT.miniGameType,
-                        RESULT.userId,
-                        RESULT.count(),
-                        RESULT.score.sumLong(),
-                        RESULT.score.min(),
-                        RESULT.score.max())
-                .from(RESULT)
-                .where(RESULT.userId.isNotNull(), COMPLETED)
-                .groupBy(RESULT.userId, RESULT.miniGameType)
-                .fetch()
-                .stream()
-                .collect(Collectors.groupingBy(row -> row.get(RESULT.miniGameType)));
-
         final List<GameRecord> games = RECORD_TYPES.stream()
-                .map(type -> toGameRecord(type, completed.get(type), members.getOrDefault(type, List.of())))
+                .map(type -> toGameRecord(type, completed.get(type), distributionCache.get(type)))
                 .toList();
         final int totalPlayCount =
                 playCounts.values().stream().mapToInt(Long::intValue).sum();
@@ -101,58 +86,21 @@ public class MemberMiniGameRecordQueryAdapter implements MemberMiniGameRecordQue
     }
 
     /**
-     * @param mine    회원 본인의 완주 집계. 없으면 null
-     * @param members 완주 기록이 있는 회원별 집계 행. 전체 평균·회원 수·상위 %의 모집단
+     * @param mine         회원 본인의 완주 집계. 없으면 null
+     * @param distribution 완주한 회원 전체의 점수 분포. 캐시라서 방금 저장된 기록이 아직 없을 수 있다
      */
-    private static GameRecord toGameRecord(MiniGameType type, Tuple mine, List<Tuple> members) {
-        final Long globalAverage = globalAverage(members);
-        final int memberCount = members.size();
+    private static GameRecord toGameRecord(MiniGameType type, Tuple mine, ScoreDistribution distribution) {
         if (mine == null) {
-            return new GameRecord(type, 0, null, null, globalAverage, null, memberCount);
+            return new GameRecord(type, 0, null, null, distribution.average(), null, distribution.memberCount());
         }
-        final long best = best(type, mine);
+        final long best = ScoreDistributionQuery.best(type, mine);
         return new GameRecord(
                 type,
                 mine.get(RESULT.count()).intValue(),
                 best,
                 Math.round(mine.get(RESULT.score.avg())),
-                globalAverage,
-                percentile(type, best, members),
-                memberCount);
-    }
-
-    /** 최고 기록. 블록 쌓기는 층수가 높을수록, 나머지는 ms가 짧을수록 좋다. */
-    private static long best(MiniGameType type, Tuple row) {
-        return type == BLOCK_STACKING ? row.get(RESULT.score.max()) : row.get(RESULT.score.min());
-    }
-
-    /** 판수 가중 전체 평균. 회원 완주 기록이 없으면 null. */
-    private static Long globalAverage(List<Tuple> members) {
-        if (members.isEmpty()) {
-            return null;
-        }
-        long sum = 0;
-        long count = 0;
-        for (Tuple row : members) {
-            sum += row.get(RESULT.score.sumLong());
-            count += row.get(RESULT.count());
-        }
-        return Math.round((double) sum / count);
-    }
-
-    /**
-     * 내 최고 기록이 회원별 최고 기록 중 몇 등인지를 상위 %로. 랭킹 탭과 같은 기준이고, 최고 기록은 많이 할수록 나빠지지 않는다.
-     * 동률은 같은 등수라 나보다 엄격히 좋은 회원만 센다.
-     */
-    private static int percentile(MiniGameType type, long myBest, List<Tuple> members) {
-        long betterCount = 0;
-        for (Tuple row : members) {
-            final long best = best(type, row);
-            final boolean better = type == BLOCK_STACKING ? best > myBest : best < myBest;
-            if (better) {
-                betterCount++;
-            }
-        }
-        return (int) Math.ceil((betterCount + 1) * 100.0 / members.size());
+                distribution.average(),
+                distribution.percentile(best),
+                distribution.memberCount());
     }
 }

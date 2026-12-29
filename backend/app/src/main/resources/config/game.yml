@@ -73,3 +73,9 @@ worm-game:
 
 roulette:
   default-adjustment-weight: 0.7
+
+# 내 기록 화면의 회원 점수 분포 캐시. 내 최고 기록은 캐시하지 않고 매번 조회한다
+member-record:
+  cache:
+    refresh-after-write: 5m
+    expire-after-write: 30m

@@ -1,60 +1,76 @@
 package coffeeshout.minigame.infra.persistence;
 
-import static coffeeshout.minigame.domain.MiniGameType.BLOCK_STACKING;
-
 import coffeeshout.minigame.domain.MiniGameType;
-import com.querydsl.core.Tuple;
-import com.querydsl.jpa.impl.JPAQueryFactory;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
+import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
 class ScoreDistributionQuery {
 
-    private static final QMiniGameResultEntity RESULT = QMiniGameResultEntity.miniGameResultEntity;
+    private static final String FIND_CUTOFFS = """
+            SELECT mini_game_type,
+                   (best_order * 100 + member_count - 1) DIV member_count AS percentile,
+                   MAX(best_key) AS cutoff_key,
+                   MAX(member_count) AS member_count,
+                   SUM(play_count) AS play_count,
+                   SUM(score_sum) AS score_sum
+              FROM (SELECT member_best.*,
+                           ROW_NUMBER() OVER (PARTITION BY mini_game_type ORDER BY best_key) AS best_order,
+                           COUNT(*) OVER (PARTITION BY mini_game_type) AS member_count
+                      FROM (SELECT mini_game_type,
+                                   COUNT(*) AS play_count,
+                                   SUM(score) AS score_sum,
+                                   IF(mini_game_type IN (:higherIsBetter), -MAX(score), MIN(score)) AS best_key
+                              FROM mini_game_result
+                             WHERE user_id IS NOT NULL
+                               AND mini_game_type IN (:recordTypes)
+                               AND (mini_game_type IN (:higherIsBetter) OR score < :finishScoreCeiling)
+                             GROUP BY user_id, mini_game_type) member_best) ranked
+             GROUP BY mini_game_type, percentile
+             ORDER BY mini_game_type, percentile
+            """;
 
-    private final JPAQueryFactory queryFactory;
+    private final JdbcClient jdbcClient;
 
     Map<MiniGameType, ScoreDistribution> findAll() {
-        return queryFactory
-                .select(
-                        RESULT.miniGameType,
-                        RESULT.userId,
-                        RESULT.count(),
-                        RESULT.score.sumLong(),
-                        RESULT.score.min(),
-                        RESULT.score.max())
-                .from(RESULT)
-                .where(RESULT.userId.isNotNull(), MemberMiniGameRecordQueryAdapter.COMPLETED)
-                .groupBy(RESULT.userId, RESULT.miniGameType)
-                .fetch()
+        return jdbcClient
+                .sql(FIND_CUTOFFS)
+                .param("recordTypes", names(MemberMiniGameRecordQueryAdapter.RECORD_TYPES))
+                .param("higherIsBetter", names(ScoreDistribution.HIGHER_IS_BETTER))
+                .param("finishScoreCeiling", MemberMiniGameRecordQueryAdapter.FINISH_SCORE_CEILING)
+                .query((rs, rowNum) -> new CutoffRow(
+                        MiniGameType.valueOf(rs.getString("mini_game_type")),
+                        new ScoreDistribution.Cutoff(rs.getInt("percentile"), rs.getLong("cutoff_key")),
+                        rs.getInt("member_count"),
+                        rs.getLong("play_count"),
+                        rs.getLong("score_sum")))
+                .list()
                 .stream()
                 .collect(Collectors.groupingBy(
-                        row -> row.get(RESULT.miniGameType),
+                        CutoffRow::type,
                         Collectors.collectingAndThen(Collectors.toList(), ScoreDistributionQuery::toDistribution)));
     }
 
-    private static ScoreDistribution toDistribution(List<Tuple> members) {
-        final MiniGameType type = members.getFirst().get(RESULT.miniGameType);
-        final List<Long> bests = members.stream().map(row -> best(type, row)).toList();
-        return new ScoreDistribution(type, bests, average(members));
+    private static List<String> names(List<MiniGameType> types) {
+        return types.stream().map(MiniGameType::name).toList();
     }
 
-    static long best(MiniGameType type, Tuple row) {
-        return type == BLOCK_STACKING ? row.get(RESULT.score.max()) : row.get(RESULT.score.min());
+    private static ScoreDistribution toDistribution(List<CutoffRow> rows) {
+        final CutoffRow first = rows.getFirst();
+        final long scoreSum = rows.stream().mapToLong(CutoffRow::scoreSum).sum();
+        final long playCount = rows.stream().mapToLong(CutoffRow::playCount).sum();
+        return new ScoreDistribution(
+                first.type(),
+                rows.stream().map(CutoffRow::cutoff).toList(),
+                first.memberCount(),
+                Math.round((double) scoreSum / playCount));
     }
 
-    private static long average(List<Tuple> members) {
-        long sum = 0;
-        long count = 0;
-        for (Tuple row : members) {
-            sum += row.get(RESULT.score.sumLong());
-            count += row.get(RESULT.count());
-        }
-        return Math.round((double) sum / count);
-    }
+    private record CutoffRow(
+            MiniGameType type, ScoreDistribution.Cutoff cutoff, int memberCount, long playCount, long scoreSum) {}
 }

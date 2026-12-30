@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Timeout;
 class ScoreDistributionCacheTest {
 
     private static final Duration 충분히_긴_시간 = Duration.ofHours(1);
+    private static final Duration 바로_갱신 = Duration.ofNanos(1);
 
     private final ExecutorService executor = Executors.newVirtualThreadPerTaskExecutor();
     private final ScoreDistributionQueryFake query = new ScoreDistributionQueryFake();
@@ -51,11 +52,10 @@ class ScoreDistributionCacheTest {
     }
 
     @Test
-    void 갱신하는_동안에는_이전_분포를_바로_돌려준다() throws Exception {
-        final ScoreDistributionCache cache = 캐시(Duration.ofMillis(50));
+    void 갱신하는_동안에는_이전_분포를_바로_돌려준다() {
+        final ScoreDistributionCache cache = 캐시(바로_갱신);
         cache.get(RACING_GAME);
         query.gate = new CountDownLatch(1);
-        Thread.sleep(80);
 
         assertThat(cache.get(RACING_GAME).average()).isEqualTo(1L);
 
@@ -64,11 +64,10 @@ class ScoreDistributionCacheTest {
     }
 
     @Test
-    void 갱신에_실패하면_이전_분포를_유지한다() throws Exception {
-        final ScoreDistributionCache cache = 캐시(Duration.ofMillis(50));
+    void 갱신에_실패하면_이전_분포를_유지한다() {
+        final ScoreDistributionCache cache = 캐시(바로_갱신);
         cache.get(RACING_GAME);
         query.failing = true;
-        Thread.sleep(80);
 
         cache.get(RACING_GAME);
         await().until(() -> query.calls.get() >= 2);
@@ -105,7 +104,7 @@ class ScoreDistributionCacheTest {
             if (failing) {
                 throw new IllegalStateException("집계 실패");
             }
-            return Map.of(RACING_GAME, new ScoreDistribution(RACING_GAME, List.of(100L), call));
+            return Map.of(RACING_GAME, new ScoreDistribution(RACING_GAME, List.of(), 0, call));
         }
     }
 }

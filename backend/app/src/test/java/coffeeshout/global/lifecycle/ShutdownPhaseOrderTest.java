@@ -52,6 +52,18 @@ class ShutdownPhaseOrderTest extends IntegrationTestSupport {
     }
 
     @Test
+    @DisplayName("방 이벤트 컨테이너는 웹서버보다 늦게, 게이지와 Redis 커넥션보다 먼저 멈춘다")
+    void 방_이벤트_컨테이너가_문서화된_phase_순서를_따른다() {
+        // phase가 같은 RedisStreamContainerRegistry와는 순서가 없어 따로 본다
+        assertThat(stopOrder())
+                .containsSubsequence(
+                        "WebServerStartStopLifecycle",
+                        "DefaultStreamMessageListenerContainer",
+                        "RedisStreamLagMetricService",
+                        "LettuceConnectionFactory");
+    }
+
+    @Test
     @DisplayName("WS 세션 드레인은 HTTP 요청 드레인보다 먼저 멈춘다")
     void WS_드레인_핸들러가_웹서버_드레인보다_먼저_멈춘다() {
         // WebSocketGracefulShutdownHandler 는 @Profile("!test") 라 테스트 컨텍스트에 없다.

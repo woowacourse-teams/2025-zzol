@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -140,13 +139,11 @@ public class RoomOwnership {
                 .map(token -> token.substring(0, token.lastIndexOf(EPOCH_SEPARATOR)));
     }
 
-    public Set<String> ownedJoinCodes() {
-        return Set.copyOf(tokens.keySet());
-    }
-
     public void release(String joinCode) {
         final String token = tokens.remove(joinCode);
         if (token != null) {
+            // 아래 스크립트가 실패해도 이 인스턴스는 이미 방을 내려놓았으므로 먼저 알린다
+            eventPublisher.publishEvent(new RoomOwnershipReleasedEvent(joinCode));
             release(joinCode, token);
         }
     }

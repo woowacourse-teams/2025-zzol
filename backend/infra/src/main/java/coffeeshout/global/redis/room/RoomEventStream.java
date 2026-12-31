@@ -1,8 +1,12 @@
 package coffeeshout.global.redis.room;
 
+import org.springframework.data.redis.connection.stream.ReadOffset;
+
 public final class RoomEventStream {
 
     public static final String METRIC_STREAM = "room-events";
+
+    public static final ReadOffset FROM_START = ReadOffset.from("0-0");
 
     private static final String KEY_PREFIX = "room:";
 
@@ -12,9 +16,5 @@ public final class RoomEventStream {
 
     public static String key(String joinCode) {
         return KEY_PREFIX + joinCode + KEY_SUFFIX;
-    }
-
-    public static String joinCodeOf(String key) {
-        return key.substring(KEY_PREFIX.length(), key.length() - KEY_SUFFIX.length());
     }
 }

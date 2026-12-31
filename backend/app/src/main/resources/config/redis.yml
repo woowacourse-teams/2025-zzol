@@ -13,10 +13,9 @@ redis:
   room-events:
     max-length: 1000
     batch-size: 100
-    block-timeout: 100ms
+    # 구독을 끊어도 하던 읽기는 이 시간까지 연결을 쥔다. 새 이벤트는 기다리지 않고 바로 온다
+    block-timeout: 1s
     ttl: 70m
-    workers: 8
-    worker-queue-capacity: 1024
   stream:
     # 공통 기본 설정 (각 스트림에서 오버라이드 가능)
     common-settings:

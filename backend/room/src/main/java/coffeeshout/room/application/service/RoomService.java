@@ -6,6 +6,8 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.room.RoomEventStream;
+import coffeeshout.global.redis.room.RoomEventSubscriber;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.port.RoomEntityRepository;
 import coffeeshout.room.config.RouletteProperties;
@@ -66,6 +68,7 @@ public class RoomService {
     private final RoulettePersistenceService roulettePersistenceService;
     private final RouletteService rouletteService;
     private final RoomOwnership roomOwnership;
+    private final RoomEventSubscriber roomEventSubscriber;
     private final StreamPublisher streamPublisher;
     private final ApplicationEventPublisher eventPublisher;
     private final UserProfileService userProfileService;
@@ -101,6 +104,7 @@ public class RoomService {
                     joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
             streamPublisher.publish(RoomStreamKey.BROADCAST, event);
             eventPublisher.publishEvent(event);
+            roomEventSubscriber.subscribe(joinCode.getValue(), RoomEventStream.FROM_START);
         } catch (RuntimeException e) {
             roomCommandService.delete(joinCode);
             roomOwnership.release(joinCode.getValue());

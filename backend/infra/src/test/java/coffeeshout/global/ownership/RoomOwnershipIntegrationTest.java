@@ -1,6 +1,7 @@
 package coffeeshout.global.ownership;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -158,6 +159,36 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
+        void 반납하면_한_번만_알린다() {
+            // given
+            mine.claim(joinCode);
+
+            // when
+            mine.release(joinCode);
+            mine.release(joinCode);
+
+            // then
+            assertThat(events).containsExactly(new RoomOwnershipReleasedEvent(joinCode));
+        }
+
+        @Test
+        void Valkey에서_지우지_못해도_반납을_알린다() {
+            // given
+            final StringRedisTemplate failing = spy(stringRedisTemplate);
+            final RoomOwnership disconnected = 인스턴스(MY_URL, failing);
+            disconnected.claim(joinCode);
+            willThrow(new IllegalStateException("반납 실패"))
+                    .given(failing)
+                    .execute(any(), 방의_스트림을_지우는_키(joinCode), any(Object[].class));
+
+            // when
+            assertThatThrownBy(() -> disconnected.release(joinCode)).isInstanceOf(IllegalStateException.class);
+
+            // then
+            assertThat(events).containsExactly(new RoomOwnershipReleasedEvent(joinCode));
+        }
+
+        @Test
         void 방을_잃은_인스턴스가_반납해도_새_소유자의_기록은_남는다() {
             // given
             mine.claim(joinCode);
@@ -211,7 +242,8 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
             // then
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(mine.ownedJoinCodes()).containsExactly(kept);
+                softly.assertThat(mine.owns(kept)).isTrue();
+                softly.assertThat(mine.owns(joinCode)).isFalse();
                 softly.assertThat(mine.token(joinCode)).isEmpty();
                 softly.assertThat(events).containsExactly(new RoomOwnershipLostEvent(joinCode));
                 softly.assertThat(others.isCurrentOwner(joinCode)).isTrue();

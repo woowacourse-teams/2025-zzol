@@ -90,7 +90,8 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
 
     @BeforeEach
     void setUp() {
-        Room testRoom = RoomFixture.호스트_꾹이();
+        // 같은 코드를 다시 쓰면, 앞 테스트에서 끊긴 구독의 마지막 읽기가 이벤트를 한 번 더 처리한다
+        Room testRoom = RoomFixture.호스트_꾹이(JoinCode.generate());
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
         roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);

@@ -6,9 +6,6 @@ public interface OutboundRelay {
 
     void relay(OutboundMessage message);
 
-    /**
-     * 이 인스턴스가 방을 가졌을 때만 보낸다.
-     */
     void relayTransient(String joinCode, OutboundMessage message);
 
     Optional<String> ownerId(String joinCode);

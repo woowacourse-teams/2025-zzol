@@ -31,11 +31,6 @@ import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 
-/**
- * 소유 인스턴스는 운영과 같은 3초 임대로 띄우고, 임대 스케줄러만 멈춰 연장이 갑자기 끊긴 상황을 만든다.
- * 소유를 반납하지 않으므로 다른 인스턴스는 임대 만료로만 방을 가져갈 수 있다. 3.5초 목표는 실행 환경에 흔들리지 않게
- * {@code RoomLeaseConfigTest}가 설정값으로 확인한다.
- */
 class RoomTakeoverIntegrationTest extends WebSocketIntegrationTestSupport {
 
     private static final String 호스트 = "호스트";

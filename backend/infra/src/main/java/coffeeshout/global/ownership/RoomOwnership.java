@@ -31,7 +31,6 @@ public class RoomOwnership {
 
     private static final String EPOCH_SEPARATOR = "#";
 
-    // 인스턴스마다 시계가 달라 만료 시각은 Valkey 시계로만 잰다
     private static final String NOW = """
             local time = redis.call('TIME')
             local now = time[1] * 1000 + math.floor(time[2] / 1000)
@@ -122,10 +121,6 @@ public class RoomOwnership {
         return Optional.ofNullable(ownerIds.get(joinCode));
     }
 
-    /**
-     * {@link #owns}와 달리 Valkey에 묻는다. 멈췄다 깨어난 인스턴스는 다음 연장까지 잃은 방을 가졌다고 믿으므로,
-     * DB 저장이나 방 삭제처럼 되돌릴 수 없는 일 앞에서 쓴다.
-     */
     public boolean isCurrentOwner(String joinCode) {
         final String ownerId = ownerIds.get(joinCode);
         return ownerId != null && ownerId.equals(registeredOwnerId(joinCode));
@@ -161,7 +156,6 @@ public class RoomOwnership {
         arguments.add(ttlMillis());
         held.forEach((joinCode, ownerId) -> arguments.addAll(List.of(joinCode, ownerId)));
         for (String joinCode : execute(RENEW_SCRIPT, List.of(LEASE_KEY, RoomOwnerKey.VALUE), arguments)) {
-            // 그사이 release()가 먼저 지웠으면 정상 종료라 잃은 방이 아니다
             if (ownerIds.remove(joinCode, held.get(joinCode))) {
                 log.warn("다른 인스턴스가 이어받은 방을 내려놓습니다: joinCode={}", joinCode);
                 eventPublisher.publishEvent(new RoomOwnershipLostEvent(joinCode));

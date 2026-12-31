@@ -20,7 +20,6 @@ import org.springframework.stereotype.Component;
 @Component
 public class RedisOutboundRelay implements OutboundRelay {
 
-    // 방을 잃은 인스턴스는 밀린 틱을 몰아 보낼 수 있어 소유 확인과 발행을 한 번에 한다
     private static final RedisScript<Long> PUBLISH_IF_OWNER_SCRIPT = RedisScript.of("""
             if redis.call('HGET', KEYS[1], ARGV[1]) ~= ARGV[2] then
                 return -1

@@ -23,10 +23,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
-/**
- * 저장 여부는 {@code @EventListener}의 condition이 정하므로 실제 발행 경로로 확인한다. 미니게임 엔티티가 없는 방이라
- * 리스너가 실행되면 예외가 발행자까지 올라온다. 저장에 성공하는 경로는 게임별 통합 테스트가 확인한다.
- */
 class MiniGameResultSaveEventListenerIntegrationTest extends GameModuleIntegrationTest {
 
     private static final JoinCode JOIN_CODE = new JoinCode("SAV3");

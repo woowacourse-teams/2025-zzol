@@ -60,9 +60,6 @@ class RoomLeaseSchedulerIntegrationTest extends InfraModuleIntegrationTest {
         return context;
     }
 
-    /**
-     * 가장 늦게 멈추는 lifecycle 빈. 모든 드레인이 끝난 시점에도 연장이 도는지 본다.
-     */
     private static final class DrainFake implements SmartLifecycle {
 
         private final Runnable check;

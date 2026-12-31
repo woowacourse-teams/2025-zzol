@@ -69,7 +69,6 @@ class RedisOutboundRelayIntegrationTest extends RoomModuleIntegrationTest {
         // when
         stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, JOIN_CODE, "http://10.0.0.2:8080#99");
         relay.relayTransient(JOIN_CODE, 델타("잃은 뒤 델타"));
-        // 같은 연결로 뒤이어 보낸 메시지가 왔으면 앞의 메시지는 이미 버려졌다
         relay.relayTransient(OTHER_JOIN_CODE, 델타("다른 방 델타"));
 
         // then

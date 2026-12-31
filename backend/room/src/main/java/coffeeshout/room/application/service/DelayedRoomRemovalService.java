@@ -88,9 +88,6 @@ public class DelayedRoomRemovalService {
         }
     }
 
-    /**
-     * 임대 스레드에서 불리지만 메모리에서만 지우므로 예약하지 않는다. 예약하면 그사이 되찾아 복원한 방을 지울 수 있다.
-     */
     @EventListener
     public void discardLostRoom(RoomOwnershipLostEvent event) {
         roomCommandService.discard(new JoinCode(event.joinCode()));
@@ -111,9 +108,6 @@ public class DelayedRoomRemovalService {
         }
     }
 
-    /**
-     * 방을 잃은 인스턴스에서도 생성 때 걸어 둔 타이머는 돈다. 새 소유자의 방을 닫지 않게 Valkey에 소유를 묻는다.
-     */
     private void closeIfOwner(JoinCode joinCode) {
         try {
             if (!roomOwnership.isCurrentOwner(joinCode.getValue())) {

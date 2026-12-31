@@ -29,14 +29,8 @@ public class RedisConfig {
      */
     static final int REQUEST_QUEUE_SIZE = 10_000;
 
-    /**
-     * 블로킹 {@code XREAD}에 쓰는 연결 수의 상한. 소유한 방마다 하나, 방 이외의 스트림 리스너마다 하나를 쥔다.
-     */
     static final int BLOCKING_CONNECTION_POOL_SIZE = 512;
 
-    /**
-     * 풀의 기본값은 빈 연결이 날 때까지 끝없이 기다린다. 그러면 연결을 못 얻은 방이 로그 없이 멈추므로 예외로 알린다.
-     */
     static final Duration BLOCKING_CONNECTION_MAX_WAIT = Duration.ofSeconds(1);
 
     private final RedisProperties redisProperties;

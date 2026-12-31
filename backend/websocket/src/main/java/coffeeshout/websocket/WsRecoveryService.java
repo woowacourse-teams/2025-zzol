@@ -50,7 +50,6 @@ public class WsRecoveryService {
     public static final String STREAM_KEY_FORMAT = "room:%s:recovery";
     public static final String ID_MAP_KEY_FORMAT = "room:%s:recovery:ids";
 
-    // 저장 실패(null)는 ID 없이라도 보내지만, 소유권을 잃은 저장은 보내면 안 되므로 따로 구분한다
     public static final String NOT_OWNER = "NOT_OWNER";
 
     // Lua Script for atomic save with deduplication (HSET 방식)
@@ -67,7 +66,6 @@ public class WsRecoveryService {
             local streamTtl = tonumber(ARGV[6])
             local dedupTtl = tonumber(ARGV[7])
 
-            -- 방을 잃은 옛 소유자의 메시지는 남기지 않는다
             if redis.call('HGET', KEYS[3], ARGV[8]) ~= ARGV[9] then
                 return 'NOT_OWNER'
             end
@@ -105,9 +103,7 @@ public class WsRecoveryService {
      * @param joinCode    방 코드
      * @param destination 웹소켓 destination
      * @param response    WebSocketResponse
-     * @param ownerId     이 인스턴스가 방을 잡을 때 받은 소유자 ID
-     * @return Redis Stream Entry ID (예: "1234567890-0"), 중복인 경우에도 기존 streamId 반환.
-     *     소유자 ID가 지금 소유자와 다르면 {@link #NOT_OWNER}, 저장에 실패하면 null
+     * @return Redis Stream Entry ID (예: "1234567890-0"), 중복인 경우에도 기존 streamId 반환
      */
     public String save(String joinCode, String destination, WebSocketResponse<?> response, String ownerId) {
         final String messageId = generateMessageId(destination, response);

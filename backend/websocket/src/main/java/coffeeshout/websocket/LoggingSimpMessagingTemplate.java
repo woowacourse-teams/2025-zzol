@@ -51,7 +51,6 @@ public class LoggingSimpMessagingTemplate {
         send(destination, null, payload, false);
     }
 
-    // 방을 잃은 인스턴스의 게임 타이머는 다음 임대 연장까지 계속 돈다. 그 결과가 클라이언트에 가지 않게 여기서 막는다(ADR-0042)
     private void sendToRoom(String joinCode, String destination, WebSocketResponse<?> response, String ownerId) {
         final String streamId = wsRecoveryService.save(joinCode, destination, response, ownerId);
         if (WsRecoveryService.NOT_OWNER.equals(streamId)) {
@@ -69,7 +68,7 @@ public class LoggingSimpMessagingTemplate {
     /**
      * 복구 저장 없이 브로드캐스트한다. 고빈도 게임 델타(예: 지렁이 20Hz)를 복구 스트림에 저장하면
      * 방 공용 버퍼(max-length)를 수십 초 만에 밀어내 다른 토픽의 복구까지 파괴하고, 매 틱 동기 Redis 왕복을
-     * 틱 스레드가 지불하게 된다. 재접속 복구가 스냅샷 같은 별도 경로로 보장되는 방 토픽만 쓴다(#1681).
+     * 틱 스레드가 지불하게 된다. 재접속 복구가 스냅샷 같은 별도 경로로 보장되는 토픽만 쓴다(#1681).
      */
     @Observed(name = "websocket.send.transient")
     public void convertAndSendTransient(String destination, Object payload) {

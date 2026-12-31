@@ -9,9 +9,6 @@ import org.springframework.boot.context.properties.source.ConfigurationPropertyS
 import org.springframework.boot.env.YamlPropertySourceLoader;
 import org.springframework.core.io.ClassPathResource;
 
-/**
- * 테스트 프로파일은 임대 시간을 덮어쓰므로 운영 redis.yml을 직접 읽는다(ADR-0042).
- */
 class RoomLeaseConfigTest {
 
     private static final Duration TAKEOVER_LIMIT = Duration.ofMillis(3_500);

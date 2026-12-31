@@ -194,7 +194,6 @@ user:
 
 room-ownership:
   ttl: 3s
-  # 임대를 만료시키거나 소유자를 바꾸는 테스트에 컨텍스트의 스케줄러가 끼어들지 않게 한다
   renew-interval: 1h
   takeover-interval: 1h
   forwarding:

@@ -12,7 +12,6 @@ spring:
 redis:
   room-events:
     batch-size: 100
-    # 구독을 끊어도 하던 읽기는 이 시간까지 연결을 쥔다. 새 이벤트는 기다리지 않고 바로 온다
     block-timeout: 1s
     snapshot-interval: 1s
     ttl: 70m
@@ -86,7 +85,6 @@ redis:
         max-length: 10000
 
 room-ownership:
-  # 소유자가 갑자기 죽으면 ttl + takeover-interval 안에 다른 인스턴스가 방을 가져간다 (ADR-0042)
   ttl: 3s
   renew-interval: 1s
   takeover-interval: 300ms

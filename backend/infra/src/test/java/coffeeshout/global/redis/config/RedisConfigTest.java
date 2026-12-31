@@ -32,7 +32,6 @@ class RedisConfigTest {
 
     @Test
     void 블로킹_연결이_모자라면_끝없이_기다리지_않고_예외로_알린다() {
-        // 기본값은 무한 대기라, 연결을 얻지 못한 방의 구독이 로그 없이 멈춘다
         final LettucePoolingClientConfiguration pooling = (LettucePoolingClientConfiguration) clientConfiguration;
         assertThat(pooling.getPoolConfig().getMaxWaitDuration()).isEqualTo(RedisConfig.BLOCKING_CONNECTION_MAX_WAIT);
     }

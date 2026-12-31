@@ -59,8 +59,6 @@ public class MiniGameResultSaveEventListener {
 
     // 확률 조정 리스너(MiniGameResultRoomListener, @Order(1)) 이후에 실행한다 —
     // 저장 실패(@RedisLock 경합/DB 오류)가 확률 조정·SCORE_BOARD 전이를 막지 않도록(ADR-0025 결정 5).
-    // 방을 잃은 인스턴스의 결과는 저장하지 않는다. 메서드 안에서 확인하면 @RedisLock이 처리 완료로 기록하므로
-    // 락보다 먼저 평가되는 condition에 둔다(ADR-0042).
     @EventListener(condition = "@roomOwnership.isCurrentOwner(#event.joinCode())")
     @Order(2)
     @Transactional

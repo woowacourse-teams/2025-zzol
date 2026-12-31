@@ -197,7 +197,6 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         roomOwnership.release(mine);
 
         // then
-        // 구독이 남아 있으면 스트림이 아닌 값을 읽다가 계속 실패한다
         stringRedisTemplate.opsForValue().set(RoomEventStream.key(mine), "스트림이 아닌 값");
         final long failures = 실패한_읽기_수();
         await().during(RETRY_OBSERVATION)

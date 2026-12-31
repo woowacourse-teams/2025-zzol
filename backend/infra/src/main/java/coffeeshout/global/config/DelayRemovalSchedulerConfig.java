@@ -35,7 +35,6 @@ public class DelayRemovalSchedulerConfig {
         final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
         scheduler.setPoolSize(1);
         scheduler.setThreadNamePrefix("room-lease-");
-        // 기본값이면 종료가 시작되자마자 멈춘다. 드레인 동안 연장이 끊기면 아직 처리 중인 방을 다른 인스턴스가 가져간다
         scheduler.setAcceptTasksAfterContextClose(true);
         return scheduler;
     }

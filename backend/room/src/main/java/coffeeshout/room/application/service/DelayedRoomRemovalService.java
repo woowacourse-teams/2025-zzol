@@ -87,9 +87,6 @@ public class DelayedRoomRemovalService {
         }
     }
 
-    /**
-     * 임대 스레드에서 불린다. 방을 지우면 친구 알림이 DB와 Redis를 쓰므로, 임대 연장이 밀리지 않게 삭제는 예약만 한다.
-     */
     @EventListener
     public void deleteLostRoom(RoomOwnershipLostEvent event) {
         schedule(new JoinCode(event.joinCode()), Duration.ZERO);
@@ -105,9 +102,6 @@ public class DelayedRoomRemovalService {
         }
     }
 
-    /**
-     * 방을 잃은 인스턴스에서도 생성 때 걸어 둔 타이머는 돈다. 새 소유자의 방을 닫지 않게 Valkey에 소유를 묻는다.
-     */
     private void closeIfOwner(JoinCode joinCode) {
         try {
             if (!roomOwnership.isCurrentOwner(joinCode.getValue())) {

@@ -54,7 +54,6 @@ class ShutdownPhaseOrderTest extends IntegrationTestSupport {
     @Test
     @DisplayName("방 이벤트 컨테이너는 웹서버보다 늦게, 게이지와 Redis 커넥션보다 먼저 멈춘다")
     void 방_이벤트_컨테이너가_문서화된_phase_순서를_따른다() {
-        // phase가 같은 RedisStreamContainerRegistry와는 순서가 없어 따로 본다
         assertThat(stopOrder())
                 .containsSubsequence(
                         "WebServerStartStopLifecycle",

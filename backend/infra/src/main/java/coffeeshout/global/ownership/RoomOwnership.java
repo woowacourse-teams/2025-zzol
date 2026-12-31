@@ -40,11 +40,11 @@ public class RoomOwnership {
             if redis.call('HEXISTS', KEYS[2], ARGV[1]) == 1 then
                 return false
             end
-            local token = ARGV[2] .. redis.call('INCR', KEYS[3])
-            redis.call('HSET', KEYS[2], ARGV[1], token)
+            local ownerId = ARGV[2] .. redis.call('INCR', KEYS[3])
+            redis.call('HSET', KEYS[2], ARGV[1], ownerId)
             redis.call('ZADD', KEYS[1], now + ARGV[3], ARGV[1])
             redis.call('DEL', KEYS[4])
-            return token
+            return ownerId
             """, String.class);
 
     @SuppressWarnings("rawtypes")
@@ -69,11 +69,11 @@ public class RoomOwnership {
             local taken = {}
             for _, joinCode in ipairs(redis.call('ZRANGEBYSCORE', KEYS[1], '-inf', now)) do
                 if not held[joinCode] then
-                    local token = ARGV[1] .. redis.call('INCR', KEYS[3])
-                    redis.call('HSET', KEYS[2], joinCode, token)
+                    local ownerId = ARGV[1] .. redis.call('INCR', KEYS[3])
+                    redis.call('HSET', KEYS[2], joinCode, ownerId)
                     redis.call('ZADD', KEYS[1], now + ARGV[2], joinCode)
                     taken[#taken + 1] = joinCode
-                    taken[#taken + 1] = token
+                    taken[#taken + 1] = ownerId
                 end
             end
             return taken
@@ -89,36 +89,36 @@ public class RoomOwnership {
             return 1
             """, Long.class);
 
-    private final Map<String, String> tokens = new ConcurrentHashMap<>();
+    private final Map<String, String> ownerIds = new ConcurrentHashMap<>();
     private final StringRedisTemplate stringRedisTemplate;
     private final RoomOwnershipProperties properties;
     private final Environment environment;
     private final ApplicationEventPublisher eventPublisher;
-    private volatile String tokenPrefix;
+    private volatile String ownerIdPrefix;
 
     public boolean claim(String joinCode) {
         if (isCurrentOwner(joinCode)) {
             return true;
         }
-        final String token = stringRedisTemplate.execute(
+        final String ownerId = stringRedisTemplate.execute(
                 CLAIM_SCRIPT,
                 List.of(LEASE_KEY, RoomOwnerKey.VALUE, EPOCH_KEY, RoomEventStream.key(joinCode)),
                 joinCode,
-                tokenPrefix(),
+                ownerIdPrefix(),
                 ttlMillis());
-        if (token == null) {
+        if (ownerId == null) {
             return false;
         }
-        tokens.put(joinCode, token);
+        ownerIds.put(joinCode, ownerId);
         return true;
     }
 
     public boolean owns(String joinCode) {
-        return tokens.containsKey(joinCode);
+        return ownerIds.containsKey(joinCode);
     }
 
-    public Optional<String> token(String joinCode) {
-        return Optional.ofNullable(tokens.get(joinCode));
+    public Optional<String> ownerId(String joinCode) {
+        return Optional.ofNullable(ownerIds.get(joinCode));
     }
 
     /**
@@ -126,40 +126,40 @@ public class RoomOwnership {
      * DB 저장이나 방 삭제처럼 되돌릴 수 없는 일 앞에서 쓴다.
      */
     public boolean isCurrentOwner(String joinCode) {
-        final String token = tokens.get(joinCode);
-        return token != null && token.equals(registeredToken(joinCode));
+        final String ownerId = ownerIds.get(joinCode);
+        return ownerId != null && ownerId.equals(registeredOwnerId(joinCode));
     }
 
     public boolean hasOwner(String joinCode) {
-        return owns(joinCode) || registeredToken(joinCode) != null;
+        return owns(joinCode) || registeredOwnerId(joinCode) != null;
     }
 
     public Optional<String> ownerUrl(String joinCode) {
-        return Optional.ofNullable(registeredToken(joinCode))
-                .map(token -> token.substring(0, token.lastIndexOf(EPOCH_SEPARATOR)));
+        return Optional.ofNullable(registeredOwnerId(joinCode))
+                .map(ownerId -> ownerId.substring(0, ownerId.lastIndexOf(EPOCH_SEPARATOR)));
     }
 
     public void release(String joinCode) {
-        final String token = tokens.remove(joinCode);
-        if (token != null) {
+        final String ownerId = ownerIds.remove(joinCode);
+        if (ownerId != null) {
             // 아래 스크립트가 실패해도 이 인스턴스는 이미 방을 내려놓았으므로 먼저 알린다
             eventPublisher.publishEvent(new RoomOwnershipReleasedEvent(joinCode));
-            release(joinCode, token);
+            release(joinCode, ownerId);
         }
     }
 
     @Scheduled(fixedDelayString = "${room-ownership.renew-interval}", scheduler = "roomLeaseScheduler")
     public void renewLeases() {
-        final Map<String, String> held = Map.copyOf(tokens);
+        final Map<String, String> held = Map.copyOf(ownerIds);
         if (held.isEmpty()) {
             return;
         }
         final List<String> arguments = new ArrayList<>();
         arguments.add(ttlMillis());
-        held.forEach((joinCode, token) -> arguments.addAll(List.of(joinCode, token)));
+        held.forEach((joinCode, ownerId) -> arguments.addAll(List.of(joinCode, ownerId)));
         for (String joinCode : execute(RENEW_SCRIPT, List.of(LEASE_KEY, RoomOwnerKey.VALUE), arguments)) {
             // 그사이 release()가 먼저 지웠으면 정상 종료라 잃은 방이 아니다
-            if (tokens.remove(joinCode, held.get(joinCode))) {
+            if (ownerIds.remove(joinCode, held.get(joinCode))) {
                 log.warn("다른 인스턴스가 이어받은 방을 내려놓습니다: joinCode={}", joinCode);
                 eventPublisher.publishEvent(new RoomOwnershipLostEvent(joinCode));
             }
@@ -168,10 +168,10 @@ public class RoomOwnership {
 
     @Scheduled(fixedDelayString = "${room-ownership.takeover-interval}", scheduler = "roomLeaseScheduler")
     public void takeOverExpiredRooms() {
-        takeExpiredRooms().forEach((joinCode, token) -> {
+        takeExpiredRooms().forEach((joinCode, ownerId) -> {
             try {
                 log.warn("소유자가 사라진 방을 이어받아 닫습니다: joinCode={}", joinCode);
-                release(joinCode, token);
+                release(joinCode, ownerId);
             } catch (RuntimeException e) {
                 log.error("이어받은 방을 닫지 못했습니다: joinCode={}", joinCode, e);
             }
@@ -179,20 +179,23 @@ public class RoomOwnership {
     }
 
     private Map<String, String> takeExpiredRooms() {
-        final List<String> arguments = new ArrayList<>(List.of(tokenPrefix(), ttlMillis()));
-        arguments.addAll(tokens.keySet());
+        final List<String> arguments = new ArrayList<>(List.of(ownerIdPrefix(), ttlMillis()));
+        arguments.addAll(ownerIds.keySet());
         final List<String> taken =
                 execute(TAKE_OVER_SCRIPT, List.of(LEASE_KEY, RoomOwnerKey.VALUE, EPOCH_KEY), arguments);
-        final Map<String, String> takenTokens = new LinkedHashMap<>();
+        final Map<String, String> takenOwnerIds = new LinkedHashMap<>();
         for (int i = 0; i < taken.size(); i += 2) {
-            takenTokens.put(taken.get(i), taken.get(i + 1));
+            takenOwnerIds.put(taken.get(i), taken.get(i + 1));
         }
-        return takenTokens;
+        return takenOwnerIds;
     }
 
-    private void release(String joinCode, String token) {
+    private void release(String joinCode, String ownerId) {
         stringRedisTemplate.execute(
-                RELEASE_SCRIPT, List.of(LEASE_KEY, RoomOwnerKey.VALUE, RoomEventStream.key(joinCode)), joinCode, token);
+                RELEASE_SCRIPT,
+                List.of(LEASE_KEY, RoomOwnerKey.VALUE, RoomEventStream.key(joinCode)),
+                joinCode,
+                ownerId);
     }
 
     @SuppressWarnings({"rawtypes", "unchecked"})
@@ -200,7 +203,7 @@ public class RoomOwnership {
         return stringRedisTemplate.execute(script, keys, arguments.toArray());
     }
 
-    private String registeredToken(String joinCode) {
+    private String registeredOwnerId(String joinCode) {
         return stringRedisTemplate.<String, String>opsForHash().get(RoomOwnerKey.VALUE, joinCode);
     }
 
@@ -208,11 +211,11 @@ public class RoomOwnership {
         return String.valueOf(properties.ttl().toMillis());
     }
 
-    private String tokenPrefix() {
-        if (tokenPrefix == null) {
-            tokenPrefix = advertisedUrl() + EPOCH_SEPARATOR;
+    private String ownerIdPrefix() {
+        if (ownerIdPrefix == null) {
+            ownerIdPrefix = advertisedUrl() + EPOCH_SEPARATOR;
         }
-        return tokenPrefix;
+        return ownerIdPrefix;
     }
 
     private String advertisedUrl() {

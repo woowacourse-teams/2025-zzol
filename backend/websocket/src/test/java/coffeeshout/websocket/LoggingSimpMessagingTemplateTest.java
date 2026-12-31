@@ -100,7 +100,7 @@ class LoggingSimpMessagingTemplateTest {
     class 방_토픽으로_보낼_때 {
 
         private static final String DESTINATION = "/topic/room/ABCD";
-        private static final String OWNER_TOKEN = "http://10.0.0.1:8080#1";
+        private static final String OWNER_ID = "http://10.0.0.1:8080#1";
 
         private final WebSocketResponse<String> response = WebSocketResponse.success("상태");
 
@@ -115,7 +115,7 @@ class LoggingSimpMessagingTemplateTest {
         @Test
         void 방을_가지지_않은_인스턴스는_저장하지도_보내지도_않는다() {
             // given
-            given(relay.ownerToken("ABCD")).willReturn(Optional.empty());
+            given(relay.ownerId("ABCD")).willReturn(Optional.empty());
 
             // when
             template.convertAndSend(DESTINATION, response);
@@ -129,8 +129,8 @@ class LoggingSimpMessagingTemplateTest {
         @Test
         void 다른_인스턴스가_이어받은_방이면_보내지_않는다() {
             // given
-            given(relay.ownerToken("ABCD")).willReturn(Optional.of(OWNER_TOKEN));
-            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_TOKEN))
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
                     .willReturn(WsRecoveryService.NOT_OWNER);
 
             // when
@@ -144,9 +144,9 @@ class LoggingSimpMessagingTemplateTest {
         @Test
         void 복구_저장에_실패해도_보낸다() {
             // given
-            given(relay.ownerToken("ABCD")).willReturn(Optional.of(OWNER_TOKEN));
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
             given(simpMessagingTemplate.getMessageConverter()).willReturn(new JacksonJsonMessageConverter());
-            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_TOKEN))
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
                     .willReturn(null);
 
             // when

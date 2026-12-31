@@ -6,7 +6,7 @@ import static org.awaitility.Awaitility.await;
 import coffeeshout.InfraModuleIntegrationTest;
 import coffeeshout.fixture.RoomScopedEventDummy;
 import coffeeshout.global.ownership.RoomOwnership;
-import coffeeshout.global.ownership.RoomOwnershipProperties;
+import coffeeshout.global.redis.RoomOwnerKey;
 import coffeeshout.global.redis.config.RedisStreamResilienceTestConfig.RecordingRoomEventConsumer;
 import coffeeshout.global.redis.stream.StreamKey;
 import coffeeshout.global.redis.stream.StreamPublisher;
@@ -22,7 +22,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.mock.env.MockEnvironment;
 
 class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
 
@@ -53,12 +52,7 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         mine = UUID.randomUUID().toString();
         others = UUID.randomUUID().toString();
         방을_잡고_구독한다(mine);
-        new RoomOwnership(
-                        stringRedisTemplate,
-                        new RoomOwnershipProperties(Duration.ofMinutes(10)),
-                        new MockEnvironment(),
-                        event -> {})
-                .claim(others);
+        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, others, "http://10.0.0.2:8080#1");
         streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(mine));
         streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(others));
         await().atMost(Duration.ofSeconds(5))

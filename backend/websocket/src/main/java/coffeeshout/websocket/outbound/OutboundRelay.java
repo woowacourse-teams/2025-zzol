@@ -11,5 +11,5 @@ public interface OutboundRelay {
      */
     void relayTransient(String joinCode, OutboundMessage message);
 
-    Optional<String> ownerToken(String joinCode);
+    Optional<String> ownerId(String joinCode);
 }

@@ -93,10 +93,10 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
-        void 이미_소유한_방을_다시_잡아도_토큰과_이벤트_스트림이_그대로다() {
+        void 이미_소유한_방을_다시_잡아도_소유자_ID와_이벤트_스트림이_그대로다() {
             // given
             mine.claim(joinCode);
-            final Optional<String> token = mine.token(joinCode);
+            final Optional<String> ownerId = mine.ownerId(joinCode);
             이벤트를_쌓는다(joinCode);
 
             // when
@@ -105,13 +105,13 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
             // then
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(claimed).isTrue();
-                softly.assertThat(mine.token(joinCode)).isEqualTo(token);
+                softly.assertThat(mine.ownerId(joinCode)).isEqualTo(ownerId);
                 softly.assertThat(이벤트_스트림이_있는가(joinCode)).isTrue();
             });
         }
 
         @Test
-        void 주소가_같아도_새로_잡으면_토큰이_달라_옛_소유자와_구분된다() {
+        void 주소가_같아도_새로_잡으면_소유자_ID가_달라_옛_소유자와_구분된다() {
             // given
             mine.claim(joinCode);
             stringRedisTemplate.opsForHash().delete(RoomOwnerKey.VALUE, joinCode);
@@ -244,7 +244,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
             SoftAssertions.assertSoftly(softly -> {
                 softly.assertThat(mine.owns(kept)).isTrue();
                 softly.assertThat(mine.owns(joinCode)).isFalse();
-                softly.assertThat(mine.token(joinCode)).isEmpty();
+                softly.assertThat(mine.ownerId(joinCode)).isEmpty();
                 softly.assertThat(events).containsExactly(new RoomOwnershipLostEvent(joinCode));
                 softly.assertThat(others.isCurrentOwner(joinCode)).isTrue();
             });

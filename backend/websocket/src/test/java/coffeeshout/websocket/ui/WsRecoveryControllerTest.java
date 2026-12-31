@@ -24,7 +24,7 @@ class WsRecoveryControllerTest extends WebsocketModuleIntegrationTest {
     private static final String TEST_PLAYER_NAME = "Tester";
     private static final String TEST_SESSION_ID = "session-123";
     private static final String TEST_DESTINATION = "/topic/room/" + TEST_JOIN_CODE;
-    private static final String TEST_OWNER_TOKEN = "http://10.0.0.1:8080#1";
+    private static final String TEST_OWNER_ID = "http://10.0.0.1:8080#1";
 
     @Autowired
     MockMvc mockMvc;
@@ -50,8 +50,8 @@ class WsRecoveryControllerTest extends WebsocketModuleIntegrationTest {
         stompSessionManager.registerPlayerSession(TEST_JOIN_CODE, TEST_PLAYER_NAME, TEST_SESSION_ID);
 
         WebSocketResponse<String> response = WebSocketResponse.success("Test Message");
-        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, TEST_JOIN_CODE, TEST_OWNER_TOKEN);
-        String savedStreamId = wsRecoveryService.save(TEST_JOIN_CODE, TEST_DESTINATION, response, TEST_OWNER_TOKEN);
+        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, TEST_JOIN_CODE, TEST_OWNER_ID);
+        String savedStreamId = wsRecoveryService.save(TEST_JOIN_CODE, TEST_DESTINATION, response, TEST_OWNER_ID);
 
         // when & then
         mockMvc.perform(post("/api/rooms/{joinCode}/recovery", TEST_JOIN_CODE)

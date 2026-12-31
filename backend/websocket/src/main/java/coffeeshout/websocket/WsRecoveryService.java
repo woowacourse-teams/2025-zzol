@@ -2,6 +2,7 @@ package coffeeshout.websocket;
 
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.redis.RoomOwnerKey;
 import coffeeshout.websocket.ui.WebSocketResponse;
 import coffeeshout.websocket.ui.dto.RecoveryMessage;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -49,6 +50,9 @@ public class WsRecoveryService {
     public static final String STREAM_KEY_FORMAT = "room:%s:recovery";
     public static final String ID_MAP_KEY_FORMAT = "room:%s:recovery:ids";
 
+    // 저장 실패(null)는 ID 없이라도 보내지만, 소유권을 잃은 저장은 보내면 안 되므로 따로 구분한다
+    public static final String NOT_OWNER = "NOT_OWNER";
+
     // Lua Script for atomic save with deduplication (HSET 방식)
     // idMapKey: 중복 방지용 (짧은 TTL, 1초)
     // streamKey: 메시지 복구용 (긴 TTL, 1시간)
@@ -62,6 +66,11 @@ public class WsRecoveryService {
             local maxLen = tonumber(ARGV[5])
             local streamTtl = tonumber(ARGV[6])
             local dedupTtl = tonumber(ARGV[7])
+
+            -- 방을 잃은 옛 소유자의 메시지는 남기지 않는다
+            if redis.call('HGET', KEYS[3], ARGV[8]) ~= ARGV[9] then
+                return 'NOT_OWNER'
+            end
 
             -- 중복 체크: 이미 저장된 메시지인지 확인
             local existingStreamId = redis.call('HGET', idMapKey, messageId)
@@ -96,9 +105,11 @@ public class WsRecoveryService {
      * @param joinCode    방 코드
      * @param destination 웹소켓 destination
      * @param response    WebSocketResponse
-     * @return Redis Stream Entry ID (예: "1234567890-0"), 중복인 경우에도 기존 streamId 반환
+     * @param ownerToken  이 인스턴스가 방을 잡을 때 받은 토큰
+     * @return Redis Stream Entry ID (예: "1234567890-0"), 중복인 경우에도 기존 streamId 반환.
+     *     토큰이 지금 소유자와 다르면 {@link #NOT_OWNER}, 저장에 실패하면 null
      */
-    public String save(String joinCode, String destination, WebSocketResponse<?> response) {
+    public String save(String joinCode, String destination, WebSocketResponse<?> response, String ownerToken) {
         final String messageId = generateMessageId(destination, response);
         final String streamKey = String.format(STREAM_KEY_FORMAT, joinCode);
         final String idMapKey = String.format(ID_MAP_KEY_FORMAT, joinCode);
@@ -111,14 +122,16 @@ public class WsRecoveryService {
 
             final String streamId = stringRedisTemplate.execute(
                     script,
-                    List.of(idMapKey, streamKey),
+                    List.of(idMapKey, streamKey, RoomOwnerKey.VALUE),
                     messageId,
                     destination,
                     payloadJson,
                     timestamp,
                     String.valueOf(maxLength),
                     String.valueOf(streamTtlSeconds),
-                    String.valueOf(dedupTtlSeconds));
+                    String.valueOf(dedupTtlSeconds),
+                    joinCode,
+                    ownerToken);
 
             log.debug("복구 메시지 저장: joinCode={}, streamId={}, messageId={}", joinCode, streamId, messageId);
 

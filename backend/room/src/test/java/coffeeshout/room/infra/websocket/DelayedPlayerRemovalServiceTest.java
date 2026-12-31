@@ -58,6 +58,7 @@ class DelayedPlayerRemovalServiceTest {
     @BeforeEach
     void setUp() {
         lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
+        lenient().when(roomOwnership.isCurrentOwner(anyString())).thenReturn(true);
         delayedPlayerRemovalService = new DelayedPlayerRemovalService(
                 taskScheduler,
                 TEST_REMOVAL_DELAY,
@@ -195,6 +196,7 @@ class DelayedPlayerRemovalServiceTest {
         void 소유자가_살아_있으면_재접속_유예를_위해_예약하지만_방은_바꾸지_않는다() {
             // given
             given(roomOwnership.hasOwner("ABC23")).willReturn(true);
+            given(roomOwnership.isCurrentOwner("ABC23")).willReturn(false);
             given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
                     .willAnswer(invocation -> {
                         Runnable task = invocation.getArgument(0);
@@ -242,6 +244,42 @@ class DelayedPlayerRemovalServiceTest {
             delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
 
             then(playerDisconnectionService).should().handlePlayerDisconnection(playerKey, sessionId, reason);
+            then(sessionManager).should().removeSession(sessionId);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 유예_중에_다른_인스턴스가_방을_이어받았으면_플레이어를_제거하지_않는다() {
+            given(roomService.isReadyState("ABC23")).willReturn(true);
+            given(roomOwnership.isCurrentOwner("ABC23")).willReturn(false);
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
+
+            then(playerDisconnectionService).should(never()).handlePlayerDisconnection(any(), any(), any());
+            then(sessionManager).should().removeSession(sessionId);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 소유를_확인하지_못하면_플레이어는_두고_세션_매핑만_제거한다() {
+            given(roomService.isReadyState("ABC23")).willReturn(true);
+            given(roomOwnership.isCurrentOwner("ABC23")).willThrow(new RuntimeException("Valkey 장애"));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedPlayerRemovalService.schedulePlayerRemoval(playerKey, sessionId, reason);
+
+            then(playerDisconnectionService).should(never()).handlePlayerDisconnection(any(), any(), any());
             then(sessionManager).should().removeSession(sessionId);
         }
 

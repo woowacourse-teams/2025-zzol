@@ -7,8 +7,9 @@ import java.util.UUID;
 
 /**
  * 정산 완료 후 방에 알리는 순위 변동 이벤트. 정산 작업 큐와 달리 이 이벤트는 기존
- * <b>브로드캐스트 스트림</b>(minigame)으로 나간다 — 각 인스턴스가 자기 로컬 WebSocket
- * 세션에 알림을 뿌려야 하기 때문이다. 알림은 유실 허용이므로 eventId도 랜덤이면 충분하다(#1610).
+ * <b>브로드캐스트 스트림</b>(minigame)으로 나간다 — 정산을 처리한 인스턴스가 그 방을
+ * 가지지 않았을 수 있어 모든 인스턴스에 보내고, 방을 가진 인스턴스만 알린다(ADR-0042). 알림은 유실
+ * 허용이므로 eventId도 랜덤이면 충분하다(#1610).
  */
 public record SeasonRankUpdatedEvent(
         String eventId, Instant timestamp, String joinCode, String seasonKey, List<RankEntry> entries)

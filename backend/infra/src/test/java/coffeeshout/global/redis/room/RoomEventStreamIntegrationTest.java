@@ -47,7 +47,10 @@ class RoomEventStreamIntegrationTest extends InfraModuleIntegrationTest {
         others = UUID.randomUUID().toString();
         roomOwnership.claim(mine);
         new RoomOwnership(
-                        stringRedisTemplate, new RoomOwnershipProperties(Duration.ofMinutes(10)), new MockEnvironment())
+                        stringRedisTemplate,
+                        new RoomOwnershipProperties(Duration.ofMinutes(10)),
+                        new MockEnvironment(),
+                        event -> {})
                 .claim(others);
         streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(mine));
         streamPublisher.publish(ROOM_STREAM, RoomScopedEventDummy.방을_여는_이벤트(others));

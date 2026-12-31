@@ -97,7 +97,8 @@ room:
     prefix: https://coffee-shout.com/join/
 
 room-ownership:
-  ttl: 70m
+  # 인스턴스 둘을 띄우는 테스트에서 CI가 잠깐 멈춰도 방이 넘어가지 않게 운영값(3s)보다 길게 둔다
+  ttl: 10s
 
 otel:
   exporter:

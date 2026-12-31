@@ -5,6 +5,7 @@ import coffeeshout.gamecommon.RoomLifecycleEvent;
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
 import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.ownership.RoomOwnershipLostEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.stereotype.Service;
 
@@ -85,21 +87,35 @@ public class DelayedRoomRemovalService {
         }
     }
 
+    /**
+     * 임대 스레드에서 불린다. 방을 지우면 친구 알림이 DB와 Redis를 쓰므로, 임대 연장이 밀리지 않게 삭제는 예약만 한다.
+     */
+    @EventListener
+    public void deleteLostRoom(RoomOwnershipLostEvent event) {
+        schedule(new JoinCode(event.joinCode()), Duration.ZERO);
+    }
+
     private void executeRoomRemoval(JoinCode joinCode) {
         try {
             roomCommandService.delete(joinCode);
-            wsRecoveryService.cleanup(joinCode.getValue());
-            // 삭제 완료 후 Stream 발행 — GameSession 정리도 생성과 동일한 Stream 경로를 타야
-            // 세션을 소유한 인스턴스에 일관되게 도달한다 (ADR-0025 결정 6, in-process 리스너 금지)
-            publishRemoved(joinCode);
+            closeIfOwner(joinCode);
             log.info("방 삭제 완료: joinCode={}", joinCode.getValue());
         } catch (Exception e) {
             log.warn("방 삭제 중 오류 발생: joinCode={}", joinCode.getValue(), e);
         }
     }
 
-    private void publishRemoved(JoinCode joinCode) {
+    /**
+     * 방을 잃은 인스턴스에서도 생성 때 걸어 둔 타이머는 돈다. 새 소유자의 방을 닫지 않게 Valkey에 소유를 묻는다.
+     */
+    private void closeIfOwner(JoinCode joinCode) {
         try {
+            if (!roomOwnership.isCurrentOwner(joinCode.getValue())) {
+                return;
+            }
+            wsRecoveryService.cleanup(joinCode.getValue());
+            // 삭제 완료 후 Stream 발행 — GameSession 정리도 생성과 동일한 Stream 경로를 타야
+            // 세션을 소유한 인스턴스에 일관되게 도달한다 (ADR-0025 결정 6, in-process 리스너 금지)
             streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
         } catch (RuntimeException e) {
             roomOwnership.release(joinCode.getValue());

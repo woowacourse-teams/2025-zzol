@@ -36,16 +36,13 @@ public class LoggingSimpMessagingTemplate {
         if (payload instanceof WebSocketResponse<?> response) {
             String joinCode = extractJoinCode(destination);
 
-            if (joinCode != null) {
-                final String streamId = wsRecoveryService.save(joinCode, destination, response);
-                if (streamId == null) {
-                    log.warn("복구 메시지 저장 실패: joinCode={}, destination={}", joinCode, destination);
-                    send(destination, null, response, false);
-                    return;
-                }
-                WebSocketResponse<?> responseWithId = response.withId(streamId);
-
-                send(destination, null, responseWithId, false);
+            final OutboundRelay relay = outboundRelay.getIfAvailable();
+            if (joinCode != null && relay != null) {
+                relay.ownerToken(joinCode)
+                        .ifPresentOrElse(
+                                ownerToken -> sendToRoom(joinCode, destination, response, ownerToken),
+                                () -> log.debug(
+                                        "소유하지 않은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination));
                 return;
             }
         }
@@ -54,10 +51,25 @@ public class LoggingSimpMessagingTemplate {
         send(destination, null, payload, false);
     }
 
+    // 방을 잃은 인스턴스의 게임 타이머는 다음 임대 연장까지 계속 돈다. 그 결과가 클라이언트에 가지 않게 여기서 막는다(ADR-0042)
+    private void sendToRoom(String joinCode, String destination, WebSocketResponse<?> response, String ownerToken) {
+        final String streamId = wsRecoveryService.save(joinCode, destination, response, ownerToken);
+        if (WsRecoveryService.NOT_OWNER.equals(streamId)) {
+            log.warn("다른 인스턴스가 이어받은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination);
+            return;
+        }
+        if (streamId == null) {
+            log.warn("복구 메시지 저장 실패: joinCode={}, destination={}", joinCode, destination);
+            send(destination, null, response, false);
+            return;
+        }
+        send(destination, null, response.withId(streamId), false);
+    }
+
     /**
      * 복구 저장 없이 브로드캐스트한다. 고빈도 게임 델타(예: 지렁이 20Hz)를 복구 스트림에 저장하면
      * 방 공용 버퍼(max-length)를 수십 초 만에 밀어내 다른 토픽의 복구까지 파괴하고, 매 틱 동기 Redis 왕복을
-     * 틱 스레드가 지불하게 된다. 재접속 복구가 스냅샷 같은 별도 경로로 보장되는 토픽만 쓴다(#1681).
+     * 틱 스레드가 지불하게 된다. 재접속 복구가 스냅샷 같은 별도 경로로 보장되는 방 토픽만 쓴다(#1681).
      */
     @Observed(name = "websocket.send.transient")
     public void convertAndSendTransient(String destination, Object payload) {
@@ -107,7 +119,7 @@ public class LoggingSimpMessagingTemplate {
         final OutboundMessage outbound = new OutboundMessage(
                 destination, user, bytes, contentType == null ? "application/json" : contentType.toString());
         if (transientMessage) {
-            relay.relayTransient(outbound);
+            relay.relayTransient(extractJoinCode(destination), outbound);
             return;
         }
         relay.relay(outbound);

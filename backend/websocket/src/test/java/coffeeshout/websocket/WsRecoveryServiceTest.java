@@ -8,12 +8,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 import coffeeshout.WebsocketModuleIntegrationTest;
+import coffeeshout.global.redis.RoomOwnerKey;
 import coffeeshout.websocket.ui.WebSocketResponse;
 import coffeeshout.websocket.ui.dto.RecoveryMessage;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.stream.Stream;
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,6 +28,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.data.redis.core.StringRedisTemplate;
 
 class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
+
+    private static final String OWNER_TOKEN = "http://10.0.0.1:8080#1";
 
     @Autowired
     WsRecoveryService wsRecoveryService;
@@ -46,6 +50,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
         String streamKey = String.format(STREAM_KEY_FORMAT, joinCode);
         String idMapKey = String.format(ID_MAP_KEY_FORMAT, joinCode);
         stringRedisTemplate.delete(List.of(streamKey, idMapKey));
+        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, joinCode, OWNER_TOKEN);
     }
 
     @Nested
@@ -58,7 +63,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("game started");
 
             // when
-            String streamId = wsRecoveryService.save(joinCode, destination, response);
+            String streamId = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             assertThat(streamId).isNotBlank().matches("\\d+-\\d+"); // Redis Stream ID 형식: 1234567890-0
@@ -71,8 +76,8 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("game started");
 
             // when
-            String streamId1 = wsRecoveryService.save(joinCode, destination, response);
-            String streamId2 = wsRecoveryService.save(joinCode, destination, response);
+            String streamId1 = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
+            String streamId2 = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             assertThat(streamId1).isEqualTo(streamId2);
@@ -86,8 +91,8 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response2 = WebSocketResponse.success("message2");
 
             // when
-            String streamId1 = wsRecoveryService.save(joinCode, destination, response1);
-            String streamId2 = wsRecoveryService.save(joinCode, destination, response2);
+            String streamId1 = wsRecoveryService.save(joinCode, destination, response1, OWNER_TOKEN);
+            String streamId2 = wsRecoveryService.save(joinCode, destination, response2, OWNER_TOKEN);
 
             // then
             assertThat(streamId1).isNotEqualTo(streamId2);
@@ -103,7 +108,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             String previousStreamId = "0-0";
             for (int i = 0; i < messageCount; i++) {
                 WebSocketResponse<String> response = WebSocketResponse.success("message" + i);
-                String streamId = wsRecoveryService.save(joinCode, destination, response);
+                String streamId = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
                 assertThat(streamId).isNotBlank();
                 assertThat(streamId.compareTo(previousStreamId)).isGreaterThan(0);
@@ -118,7 +123,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("test");
 
             // when
-            wsRecoveryService.save(joinCode, destination, response);
+            wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             String idMapKey = String.format(ID_MAP_KEY_FORMAT, joinCode);
@@ -126,6 +131,37 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             // idMapKey에 값이 존재하는지 확인
             Long size = stringRedisTemplate.opsForHash().size(idMapKey);
             assertThat(size).isGreaterThan(0);
+        }
+
+        @Test
+        void 다른_인스턴스가_이어받은_방의_메시지는_저장하지_않는다() {
+            // given
+            final String destination = "/topic/room/" + joinCode;
+            stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, joinCode, "http://10.0.0.2:8080#2");
+
+            // when
+            final String result =
+                    wsRecoveryService.save(joinCode, destination, WebSocketResponse.success("옛 소유자의 결과"), OWNER_TOKEN);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(result).isEqualTo(WsRecoveryService.NOT_OWNER);
+                softly.assertThat(wsRecoveryService.getMessagesSince(joinCode, "0-0"))
+                        .isEmpty();
+            });
+        }
+
+        @Test
+        void 이미_닫힌_방의_메시지는_저장하지_않는다() {
+            // given
+            stringRedisTemplate.opsForHash().delete(RoomOwnerKey.VALUE, joinCode);
+
+            // when
+            final String result = wsRecoveryService.save(
+                    joinCode, "/topic/room/" + joinCode, WebSocketResponse.success("늦은 결과"), OWNER_TOKEN);
+
+            // then
+            assertThat(result).isEqualTo(WsRecoveryService.NOT_OWNER);
         }
     }
 
@@ -295,7 +331,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
 
         private String saveMessage(String destination, String data) {
             WebSocketResponse<String> response = WebSocketResponse.success(data);
-            return wsRecoveryService.save(joinCode, destination, response);
+            return wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
         }
     }
 
@@ -317,7 +353,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             // given
             String destination = "/topic/room/" + joinCode;
             WebSocketResponse<String> response = WebSocketResponse.success("test");
-            wsRecoveryService.save(joinCode, destination, response);
+            wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             String streamKey = String.format(STREAM_KEY_FORMAT, joinCode);
             String idMapKey = String.format(ID_MAP_KEY_FORMAT, joinCode);
@@ -339,7 +375,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             // given
             String destination = "/topic/room/" + joinCode;
             WebSocketResponse<String> response = WebSocketResponse.success("test");
-            wsRecoveryService.save(joinCode, destination, response);
+            wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // when
             wsRecoveryService.cleanup(joinCode);
@@ -366,7 +402,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             cleanupRedis(jc);
             String destination = "/topic/room/" + code;
             WebSocketResponse<String> response = WebSocketResponse.success("test");
-            wsRecoveryService.save(jc, destination, response);
+            wsRecoveryService.save(jc, destination, response, OWNER_TOKEN);
 
             // when
             wsRecoveryService.cleanup(jc);
@@ -406,7 +442,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("ttl test");
 
             // when - 메시지 저장
-            shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
+            shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
 
             String streamKey = String.format(STREAM_KEY_FORMAT, TTL_TEST_JOIN_CODE);
             String idMapKey = String.format(ID_MAP_KEY_FORMAT, TTL_TEST_JOIN_CODE);
@@ -434,7 +470,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("same message");
 
             // when - 첫 번째 저장
-            String streamId1 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
+            String streamId1 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
 
             // dedup TTL 만료 대기 (2초 + 여유)
             await().atMost(4, SECONDS)
@@ -445,7 +481,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
                     });
 
             // 같은 메시지를 다시 저장
-            String streamId2 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
+            String streamId2 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
 
             // then - 다른 streamId로 저장됨 (중복 방지가 만료되었으므로)
             assertThat(streamId1).isNotEqualTo(streamId2);
@@ -465,8 +501,8 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("same message");
 
             // when - 빠르게 연속 저장
-            String streamId1 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
-            String streamId2 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
+            String streamId1 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
+            String streamId2 = shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
 
             // then - 같은 streamId 반환 (중복 방지 동작)
             assertThat(streamId1).isEqualTo(streamId2);
@@ -485,7 +521,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success("ttl test");
 
             // when
-            shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response);
+            shortTtlService.save(TTL_TEST_JOIN_CODE, destination, response, OWNER_TOKEN);
 
             // then
             String streamKey = String.format(STREAM_KEY_FORMAT, TTL_TEST_JOIN_CODE);
@@ -516,7 +552,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success(data);
 
             // when
-            String streamId = wsRecoveryService.save(joinCode, destination, response);
+            String streamId = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             assertThat(streamId).isNotBlank();
@@ -533,7 +569,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response = WebSocketResponse.success(dataWithSpecialChars);
 
             // when
-            String streamId = wsRecoveryService.save(joinCode, destination, response);
+            String streamId = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             assertThat(streamId).isNotBlank();
@@ -550,7 +586,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
 
             for (int i = 0; i < largeMessageCount; i++) {
                 WebSocketResponse<String> response = WebSocketResponse.success("message" + i);
-                wsRecoveryService.save(joinCode, destination, response);
+                wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
             }
 
             // when
@@ -568,7 +604,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> errorResponse = WebSocketResponse.error("게임 시작 실패");
 
             // when
-            String streamId = wsRecoveryService.save(joinCode, destination, errorResponse);
+            String streamId = wsRecoveryService.save(joinCode, destination, errorResponse, OWNER_TOKEN);
             List<RecoveryMessage> messages = wsRecoveryService.getMessagesSince(joinCode, "0-0");
 
             // then
@@ -586,7 +622,7 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<List<String>> response = WebSocketResponse.success(complexData);
 
             // when
-            String streamId = wsRecoveryService.save(joinCode, destination, response);
+            String streamId = wsRecoveryService.save(joinCode, destination, response, OWNER_TOKEN);
 
             // then
             assertThat(streamId).isNotBlank();
@@ -608,8 +644,8 @@ class WsRecoveryServiceTest extends WebsocketModuleIntegrationTest {
             WebSocketResponse<String> response1 = WebSocketResponse.success("room1 message");
             WebSocketResponse<String> response2 = WebSocketResponse.success("room2 message");
 
-            wsRecoveryService.save(joinCode1, destination1, response1);
-            wsRecoveryService.save(joinCode2, destination2, response2);
+            wsRecoveryService.save(joinCode1, destination1, response1, OWNER_TOKEN);
+            wsRecoveryService.save(joinCode2, destination2, response2, OWNER_TOKEN);
 
             // when
             wsRecoveryService.cleanup(joinCode1);

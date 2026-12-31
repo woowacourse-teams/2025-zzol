@@ -56,15 +56,15 @@ public class RedisOutboundRelay implements OutboundRelay {
 
     @Override
     public void relayTransient(String joinCode, OutboundMessage message) {
-        ownerToken(joinCode).ifPresent(token -> publishIfOwner(joinCode, token, message));
+        ownerId(joinCode).ifPresent(ownerId -> publishIfOwner(joinCode, ownerId, message));
     }
 
     @Override
-    public Optional<String> ownerToken(String joinCode) {
-        return roomOwnership.token(joinCode);
+    public Optional<String> ownerId(String joinCode) {
+        return roomOwnership.ownerId(joinCode);
     }
 
-    private void publishIfOwner(String joinCode, String ownerToken, OutboundMessage message) {
+    private void publishIfOwner(String joinCode, String ownerId, OutboundMessage message) {
         final String json;
         try {
             json = redisObjectMapper.writeValueAsString(WebSocketOutboundEvent.from(message));
@@ -75,7 +75,7 @@ public class RedisOutboundRelay implements OutboundRelay {
                 .execute(
                         PUBLISH_IF_OWNER_SCRIPT,
                         List.of(RoomOwnerKey.VALUE),
-                        List.of(joinCode, ownerToken, TransientOutboundSubscriber.CHANNEL, json))
+                        List.of(joinCode, ownerId, TransientOutboundSubscriber.CHANNEL, json))
                 .subscribe(
                         receivers -> {},
                         e -> log.warn("일시 메시지를 다른 인스턴스로 보내지 못했습니다: destination={}", message.destination(), e));

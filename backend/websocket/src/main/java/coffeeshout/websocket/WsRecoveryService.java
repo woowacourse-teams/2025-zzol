@@ -105,11 +105,11 @@ public class WsRecoveryService {
      * @param joinCode    방 코드
      * @param destination 웹소켓 destination
      * @param response    WebSocketResponse
-     * @param ownerToken  이 인스턴스가 방을 잡을 때 받은 토큰
+     * @param ownerId     이 인스턴스가 방을 잡을 때 받은 소유자 ID
      * @return Redis Stream Entry ID (예: "1234567890-0"), 중복인 경우에도 기존 streamId 반환.
-     *     토큰이 지금 소유자와 다르면 {@link #NOT_OWNER}, 저장에 실패하면 null
+     *     소유자 ID가 지금 소유자와 다르면 {@link #NOT_OWNER}, 저장에 실패하면 null
      */
-    public String save(String joinCode, String destination, WebSocketResponse<?> response, String ownerToken) {
+    public String save(String joinCode, String destination, WebSocketResponse<?> response, String ownerId) {
         final String messageId = generateMessageId(destination, response);
         final String streamKey = String.format(STREAM_KEY_FORMAT, joinCode);
         final String idMapKey = String.format(ID_MAP_KEY_FORMAT, joinCode);
@@ -131,7 +131,7 @@ public class WsRecoveryService {
                     String.valueOf(streamTtlSeconds),
                     String.valueOf(dedupTtlSeconds),
                     joinCode,
-                    ownerToken);
+                    ownerId);
 
             log.debug("복구 메시지 저장: joinCode={}, streamId={}, messageId={}", joinCode, streamId, messageId);
 

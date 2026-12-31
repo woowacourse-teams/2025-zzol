@@ -38,9 +38,9 @@ public class LoggingSimpMessagingTemplate {
 
             final OutboundRelay relay = outboundRelay.getIfAvailable();
             if (joinCode != null && relay != null) {
-                relay.ownerToken(joinCode)
+                relay.ownerId(joinCode)
                         .ifPresentOrElse(
-                                ownerToken -> sendToRoom(joinCode, destination, response, ownerToken),
+                                ownerId -> sendToRoom(joinCode, destination, response, ownerId),
                                 () -> log.debug(
                                         "소유하지 않은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination));
                 return;
@@ -52,8 +52,8 @@ public class LoggingSimpMessagingTemplate {
     }
 
     // 방을 잃은 인스턴스의 게임 타이머는 다음 임대 연장까지 계속 돈다. 그 결과가 클라이언트에 가지 않게 여기서 막는다(ADR-0042)
-    private void sendToRoom(String joinCode, String destination, WebSocketResponse<?> response, String ownerToken) {
-        final String streamId = wsRecoveryService.save(joinCode, destination, response, ownerToken);
+    private void sendToRoom(String joinCode, String destination, WebSocketResponse<?> response, String ownerId) {
+        final String streamId = wsRecoveryService.save(joinCode, destination, response, ownerId);
         if (WsRecoveryService.NOT_OWNER.equals(streamId)) {
             log.warn("다른 인스턴스가 이어받은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination);
             return;

@@ -104,12 +104,12 @@ L0  순수      :common                                     ← Spring 무관
 | 패키지          | 역할                                              |
 |--------------|-------------------------------------------------|
 | `config/`    | 프레임워크 Bean 등록: Async, Clock, QueryDsl, Observation 등 |
-| `redis/`     | Redis Stream 인프라, Redisson, 커넥션 설정              |
+| `redis/`     | Redis Stream 인프라, 방 이벤트 구독과 스냅샷(`room/`, ADR-0043), Redisson, 커넥션 설정 |
 | `ipblock/`   | IP 차단 (필터, 저장소, 악성 경로 감지)                       |
 | `metric/`    | HTTP·Redis Stream Micrometer 메트릭 수집             |
 | `outbox/`    | Transactional Outbox (이벤트 유실 방지)                |
 | `lock/`      | Redisson 기반 분산 락                                |
-| `ownership/` | 방 소유 임대, 이어받기, REST 요청 넘기기 (ADR-0041, 0042)   |
+| `ownership/` | 방 소유 임대, REST 요청 넘기기 (ADR-0041, 0042)         |
 | `health/`    | Spring Actuator 헬스 인디케이터                        |
 | `trace/`     | 관측에 프로파일 태그를 붙이는 ProfileObservationFilter        |
 
@@ -198,6 +198,10 @@ phase와 상관없이 빈이 파괴될 때까지 돈다. 그래야 드레인 내
 가져가지 않는다. 커넥션 팩토리가 멈춘 뒤 빈이 파괴되기 전까지 연장 실패 로그가 남을 수 있는데, 이때는 방이 넘어가도
 되는 시점이라 문제가 없다 ([ADR-0042](adr/0042-room-ownership-lease.md)).
 
+방 상태를 저장하는 `roomSnapshotScheduler`도 같은 설정으로 드레인 내내 돈다. 멈추면 이어받은 인스턴스가 드레인을 시작한 때의
+상태로 돌아간다. 반대로 만료된 방을 이어받는 `roomTakeoverScheduler`는 기본값 그대로 두어 `ContextClosedEvent`에서 멈춘다.
+내려가는 인스턴스는 방을 새로 가져오지 않는다 ([ADR-0043](adr/0043-room-snapshot-replay.md)).
+
 컨텍스트 종료 전체 순서는 `AbstractApplicationContext.doClose()`가 정한다 —
 ① `ContextClosedEvent` 발행 → ② 위 표의 lifecycle stop → ③ 빈 파괴. **이벤트가 stop보다 먼저**이므로,
 `ContextClosedEvent` 리스너(예: 마지막 metric publish를 수행하는 `MeterRegistryCloser`)와
@@ -223,6 +227,8 @@ lifecycle stop 사이의 순서는 phase로 조정할 수 없다.
 ```
 
 `GameSessionService`는 `List<MiniGameFactory>`를, `MiniGameEventService`는 `List<MiniGameService>`를 주입받아 각각 `EnumMap<MiniGameType, …>`으로 들고 타입별로 디스패치한다. 새 게임 추가 = `MiniGameType` enum 1줄 + `{NewGame}Factory`·`{NewGame}Service` 빈 등록.
+
+라운드 도중에 소유 인스턴스가 사라지면, 이어받은 인스턴스가 시작 명령을 다시 처리해 라운드를 처음부터 시작한다. 새 게임도 따로 등록할 것이 없다. 저장한 상태에서 이어 가는 게임은 지렁이뿐이고 `game/snapshot/GameSessionSnapshotPart`가 맡는다 ([ADR-0043](adr/0043-room-snapshot-replay.md)).
 
 `Gamer`는 `room.Player` 대신 게임이 사용하는 플레이어 표현으로, game 모듈이 room 타입 없이 플레이어 정보를 다룰 수 있게 한다. 식별(`name`+`userId`)과 표시 상태(`colorIndex`)를 함께 갖는 불변 class이며, 동등성은 식별만으로 정의한다(`colorIndex`는 `equals`/`hashCode` 제외). 색상은 `Player.toGamer()`가 채우고, 게임 응답 DTO가 Room 재조회 없이 `Gamer.colorIndex()`에서 읽는다 (ADR-0025 Step 3).
 

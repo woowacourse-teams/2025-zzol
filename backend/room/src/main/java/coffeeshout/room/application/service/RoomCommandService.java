@@ -70,6 +70,10 @@ public class RoomCommandService {
         roomPresencePublisher.publish(before, RoomPresence.empty(joinCode));
     }
 
+    public void discard(@NonNull JoinCode joinCode) {
+        roomRepository.deleteByJoinCode(joinCode);
+    }
+
     public boolean removePlayer(JoinCode joinCode, PlayerName playerName) {
         log.info("JoinCode[{}] 플레이어 퇴장 - 플레이어 이름: {} ", joinCode, playerName);
         final Room room = roomQueryService.getByJoinCode(joinCode);
@@ -210,10 +214,12 @@ public class RoomCommandService {
      */
     private <T> T mutateAndGet(JoinCode joinCode, Function<Room, T> mutation) {
         final Room room = roomQueryService.getByJoinCode(joinCode);
-        final RoomPresence before = RoomPresence.of(room);
-
-        final T result = mutation.apply(room);
-
+        final RoomPresence before;
+        final T result;
+        synchronized (room) {
+            before = RoomPresence.of(room);
+            result = mutation.apply(room);
+        }
         save(before, room);
         return result;
     }

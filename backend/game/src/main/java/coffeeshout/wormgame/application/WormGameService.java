@@ -1,6 +1,8 @@
 package coffeeshout.wormgame.application;
 
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.gamecommon.Playable;
+import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.minigame.domain.MiniGameService;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -8,6 +10,9 @@ import coffeeshout.minigame.event.dto.MiniGameFinishedEvent;
 import coffeeshout.wormgame.config.WormGameRulesProperties;
 import coffeeshout.wormgame.config.WormGameTimingProperties;
 import coffeeshout.wormgame.domain.WormGame;
+import coffeeshout.wormgame.domain.WormGameErrorCode;
+import coffeeshout.wormgame.domain.WormGameRules;
+import coffeeshout.wormgame.domain.WormGameSnapshot;
 import coffeeshout.wormgame.domain.WormGameState;
 import coffeeshout.wormgame.domain.event.WormGameStateChangedEvent;
 import coffeeshout.wormgame.domain.event.WormSnapshotEvent;
@@ -15,6 +20,7 @@ import coffeeshout.wormgame.domain.event.WormsMovedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ScheduledFuture;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +48,7 @@ public class WormGameService implements MiniGameService {
     /** 틱 주기의 단일 출처는 도메인 규칙의 tickMillis다 — 점수(생존 ms)와 스케줄 주기가 어긋나지 않도록. */
     private final Duration tickPeriod;
 
+    private final WormGameRules rules;
     private final long snapshotEveryTicks;
     private final Map<String, ScheduledFuture<?>> tickFutures = new ConcurrentHashMap<>();
 
@@ -55,6 +62,7 @@ public class WormGameService implements MiniGameService {
         this.taskScheduler = taskScheduler;
         this.eventPublisher = eventPublisher;
         this.timing = timing;
+        this.rules = rules.toRules();
         this.tickPeriod = Duration.ofMillis(rules.tickMillis());
         this.snapshotEveryTicks = Math.max(1, timing.snapshotInterval().toMillis() / rules.tickMillis());
     }
@@ -84,6 +92,27 @@ public class WormGameService implements MiniGameService {
         }
     }
 
+    public Optional<WormGameSnapshot> capture(WormGame game) {
+        synchronized (game) {
+            return game.isStarted() ? Optional.of(game.toSnapshot()) : Optional.empty();
+        }
+    }
+
+    public WormGame restore(WormGameSnapshot snapshot) {
+        return WormGame.restore(rules, snapshot);
+    }
+
+    public void resume(String joinCode) {
+        final WormGame game = getWormGame(joinCode);
+        if (!game.isPlaying()) {
+            finish(game, joinCode);
+            return;
+        }
+        play(game, joinCode);
+        taskScheduler.schedule(
+                () -> publishSnapshot(game, joinCode), Instant.now().plus(timing.resyncDelay()));
+    }
+
     private void prepare(WormGame game, String joinCode) {
         changeState(game, joinCode, WormGameState.PREPARE);
         publishSnapshot(game, joinCode); // 스폰 위치·방향 표시용 초기 배치
@@ -91,6 +120,7 @@ public class WormGameService implements MiniGameService {
     }
 
     private void play(WormGame game, String joinCode) {
+        stopTicking(joinCode);
         changeState(game, joinCode, WormGameState.PLAYING);
         // 첫 틱을 한 주기 뒤로 미룬다 — 초기 지연 0이면 첫 틱이 다른 풀 스레드에서 put보다 먼저 끝나
         // finish/예외 경로의 stopTicking이 future를 못 찾고, 취소되지 않은 루프가 남는다.
@@ -172,7 +202,11 @@ public class WormGameService implements MiniGameService {
     }
 
     private WormGame getWormGame(String joinCode) {
-        return (WormGame)
+        final Playable game =
                 gameSessionService.getSession(new JoinCode(joinCode)).findCompletedGame(MiniGameType.WORM_GAME);
+        if (game instanceof WormGame wormGame) {
+            return wormGame;
+        }
+        throw new BusinessException(WormGameErrorCode.NOT_PLAYING_STATE, "이미 끝난 게임입니다: " + joinCode);
     }
 }

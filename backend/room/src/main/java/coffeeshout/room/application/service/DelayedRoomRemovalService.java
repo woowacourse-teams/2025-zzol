@@ -6,6 +6,7 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.ownership.RoomOwnershipLostEvent;
+import coffeeshout.global.ownership.RoomOwnershipReleasedEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
@@ -88,11 +89,16 @@ public class DelayedRoomRemovalService {
     }
 
     /**
-     * 임대 스레드에서 불린다. 방을 지우면 친구 알림이 DB와 Redis를 쓰므로, 임대 연장이 밀리지 않게 삭제는 예약만 한다.
+     * 임대 스레드에서 불리지만 메모리에서만 지우므로 예약하지 않는다. 예약하면 그사이 되찾아 복원한 방을 지울 수 있다.
      */
     @EventListener
-    public void deleteLostRoom(RoomOwnershipLostEvent event) {
-        schedule(new JoinCode(event.joinCode()), Duration.ZERO);
+    public void discardLostRoom(RoomOwnershipLostEvent event) {
+        roomCommandService.discard(new JoinCode(event.joinCode()));
+    }
+
+    @EventListener
+    public void discardReleasedRoom(RoomOwnershipReleasedEvent event) {
+        roomCommandService.discard(new JoinCode(event.joinCode()));
     }
 
     private void executeRoomRemoval(JoinCode joinCode) {

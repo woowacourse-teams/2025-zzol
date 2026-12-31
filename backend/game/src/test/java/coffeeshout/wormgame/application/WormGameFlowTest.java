@@ -1,5 +1,6 @@
 package coffeeshout.wormgame.application;
 
+import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
@@ -7,9 +8,12 @@ import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 
 import coffeeshout.fixture.GamerFixture;
+import coffeeshout.fixture.StubPlayable;
 import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -17,9 +21,13 @@ import coffeeshout.minigame.event.dto.MiniGameFinishedEvent;
 import coffeeshout.wormgame.config.WormGameRulesProperties;
 import coffeeshout.wormgame.config.WormGameTimingProperties;
 import coffeeshout.wormgame.domain.WormGame;
+import coffeeshout.wormgame.domain.WormGameErrorCode;
+import coffeeshout.wormgame.domain.WormGameSnapshot;
 import coffeeshout.wormgame.domain.WormGameState;
 import coffeeshout.wormgame.domain.event.WormGameStateChangedEvent;
+import coffeeshout.wormgame.domain.event.WormSnapshotEvent;
 import coffeeshout.wormgame.domain.event.WormsMovedEvent;
+import coffeeshout.wormgame.fixture.WormGameRulesFixture;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -27,8 +35,11 @@ import java.util.List;
 import java.util.concurrent.ScheduledFuture;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -53,20 +64,26 @@ class WormGameFlowTest {
     private final CapturingScheduler scheduler = new CapturingScheduler();
     private WormGameService service;
     private WormGame game;
+    private WormGame restored;
+    private GameSession session;
 
     @BeforeEach
     void setUp() {
         final WormGameRulesProperties rules = new WormGameRulesProperties(
                 50L, 120.0, 1.6, 1200, 200.0, 0.7, 1.0, 0.5, 200, 1200, 0.30, 0.05, 0.5, 0, 6.0, 3);
         final WormGameTimingProperties timing = new WormGameTimingProperties(
-                Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofMillis(1), Duration.ofSeconds(10));
+                Duration.ofMillis(1),
+                Duration.ofMillis(1),
+                Duration.ofMillis(1),
+                Duration.ofSeconds(10),
+                Duration.ofSeconds(2));
         service = new WormGameService(gameSessionService, scheduler, eventPublisher, timing, rules);
 
         game = new WormGame(rules.toRules());
         game.setUp(GamerFixture.꾹이_루키_엠제이_한스());
-        final GameSession session = mock(GameSession.class);
-        given(gameSessionService.getSession(any())).willReturn(session);
-        given(session.findCompletedGame(MiniGameType.WORM_GAME)).willReturn(game);
+        session = mock(GameSession.class);
+        lenient().when(gameSessionService.getSession(any())).thenReturn(session);
+        lenient().when(session.findCompletedGame(MiniGameType.WORM_GAME)).thenReturn(game);
     }
 
     private void startAndReachPlaying() {
@@ -149,6 +166,101 @@ class WormGameFlowTest {
 
         // then
         assertThat(game.getTickCount()).isEqualTo(ticksAtFinish);
+    }
+
+    @Nested
+    class 되살린_게임을_이어_갈_때 {
+
+        @Test
+        void PLAYING이면_저장한_틱에서_이어서_진행한다() {
+            // given
+            game = new WormGame(WormGameRulesFixture.defaultRules());
+            game.setUp(GamerFixture.꾹이_루키_엠제이_한스());
+            game.updateState(WormGameState.PLAYING);
+            game.tick();
+            되살린다(service.capture(game).orElseThrow());
+
+            // when
+            service.resume(JOIN_CODE);
+            scheduler.tickTask().run();
+
+            // then
+            assertThat(restored.getTickCount()).isEqualTo(game.getTickCount() + 1);
+            then(eventPublisher).should().publishEvent(stateChangedTo(WormGameState.PLAYING));
+        }
+
+        @Test
+        void 클라이언트가_이미_본_틱을_지난_뒤에_전체_궤적을_한_번_보낸다() {
+            // given
+            game.updateState(WormGameState.PLAYING);
+            되살린다(service.capture(game).orElseThrow());
+
+            // when
+            service.resume(JOIN_CODE);
+
+            // then
+            then(eventPublisher).should(never()).publishEvent(any(WormSnapshotEvent.class));
+            scheduler.lastTask().run();
+            then(eventPublisher).should().publishEvent(any(WormSnapshotEvent.class));
+        }
+
+        @ParameterizedTest
+        @EnumSource(names = {"FINISH", "DONE"})
+        void 종료_연출부터는_종료_절차를_다시_밟아_한_번만_끝낸다(WormGameState state) {
+            // given
+            game.updateState(state);
+            되살린다(service.capture(game).orElseThrow());
+            given(gameSessionService.finishGame(any())).willReturn(1);
+
+            // when
+            service.resume(JOIN_CODE);
+            scheduler.lastTask().run();
+
+            // then
+            assertThat(scheduler.tickTask()).isNull();
+            then(gameSessionService).should().finishGame(any());
+            then(eventPublisher).should().publishEvent(any(MiniGameFinishedEvent.class));
+        }
+
+        @Test
+        void 되찾은_방이면_옛_게임의_틱_루프를_멈춘다() {
+            // given
+            startAndReachPlaying();
+            final ScheduledFuture<?> oldLoop = scheduler.tickFuture();
+            되살린다(service.capture(game).orElseThrow());
+
+            // when
+            service.resume(JOIN_CODE);
+
+            // then
+            then(oldLoop).should().cancel(false);
+            then(scheduler.tickFuture()).should(never()).cancel(false);
+        }
+
+        @ParameterizedTest
+        @EnumSource(names = {"DESCRIPTION", "PREPARE"})
+        void 플레이를_시작하기_전의_게임은_저장하지_않는다(WormGameState state) {
+            // given
+            game.updateState(state);
+
+            // when & then
+            assertThat(service.capture(game)).isEmpty();
+        }
+
+        @Test
+        void 점수만_남은_끝난_게임의_스냅샷을_요청하면_진행_중이_아니라고_알린다() {
+            // given
+            given(session.findCompletedGame(MiniGameType.WORM_GAME))
+                    .willReturn(new StubPlayable(MiniGameType.WORM_GAME));
+
+            // when & then
+            assertCoffeeShoutException(() -> service.snapshot(JOIN_CODE), WormGameErrorCode.NOT_PLAYING_STATE);
+        }
+
+        private void 되살린다(WormGameSnapshot snapshot) {
+            restored = service.restore(snapshot);
+            given(session.findCompletedGame(MiniGameType.WORM_GAME)).willReturn(restored);
+        }
     }
 
     private static Object stateChangedTo(WormGameState state) {

@@ -3,6 +3,7 @@ package coffeeshout.websocket;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -150,6 +151,22 @@ class StompSessionManagerTest {
         // then
         assertThat(sessionManager.getSessionId(joinCode, playerName)).isEqualTo(sessionId);
         assertThat(sessionManager.getPlayerKey(sessionId)).isEqualTo("ABC23:player1");
+    }
+
+    @Test
+    void 플레이어가_다른_세션으로_연결돼_있을_때만_참이다() {
+        // given
+        sessionManager.registerPlayerSession("ABC23:player1", "session1");
+
+        // when & then
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(sessionManager.hasOtherSession("ABC23:player1", "session0"))
+                    .isTrue();
+            softly.assertThat(sessionManager.hasOtherSession("ABC23:player1", "session1"))
+                    .isFalse();
+            softly.assertThat(sessionManager.hasOtherSession("ABC23:player2", "session0"))
+                    .isFalse();
+        });
     }
 
     @Test

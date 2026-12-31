@@ -1,9 +1,11 @@
 package coffeeshout.minigame.application;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
@@ -13,8 +15,9 @@ import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.MiniGameType;
 import coffeeshout.minigame.event.GameStartReadyEvent;
 import coffeeshout.minigame.event.PlayerSnapshotRequiredEvent;
+import coffeeshout.minigame.infra.persistence.MiniGameEntity;
 import java.util.List;
-import org.assertj.core.api.Assertions;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -81,7 +84,20 @@ class MiniGamePersistenceServiceTest {
             final ArgumentCaptor<PlayerSnapshotRequiredEvent> captor =
                     ArgumentCaptor.forClass(PlayerSnapshotRequiredEvent.class);
             verify(eventPublisher).publishEvent(captor.capture());
-            Assertions.assertThat(captor.getValue().joinCode()).isEqualTo(JOIN_CODE);
+            assertThat(captor.getValue().joinCode()).isEqualTo(JOIN_CODE);
+        }
+
+        @Test
+        void 시작한_게임을_저장한다() {
+            // when
+            service.saveGameEntities(gameStartReadyEvent(), MiniGameType.CARD_GAME);
+
+            // then
+            final ArgumentCaptor<MiniGameEntity> captor = ArgumentCaptor.forClass(MiniGameEntity.class);
+            verify(miniGameEntityRepository).save(captor.capture());
+            assertThat(captor.getValue())
+                    .returns(ROOM_SESSION_ID, MiniGameEntity::getRoomSessionId)
+                    .returns(MiniGameType.CARD_GAME, MiniGameEntity::getMiniGameType);
         }
 
         @Test
@@ -96,5 +112,20 @@ class MiniGamePersistenceServiceTest {
             // then
             verify(eventPublisher, never()).publishEvent(any());
         }
+    }
+
+    @Test
+    void 이미_저장한_게임이면_시작_명령을_다시_처리해도_저장하지_않는다() {
+        // given
+        given(roomSnapshotQuery.resolveRoomSessionId(JOIN_CODE)).willReturn(ROOM_SESSION_ID);
+        given(miniGameEntityRepository.findByRoomSessionIdAndMiniGameType(ROOM_SESSION_ID, MiniGameType.CARD_GAME))
+                .willReturn(Optional.of(new MiniGameEntity(ROOM_SESSION_ID, MiniGameType.CARD_GAME)));
+
+        // when
+        service.saveGameEntities(gameStartReadyEvent(), MiniGameType.CARD_GAME);
+
+        // then
+        verify(miniGameEntityRepository, never()).save(any());
+        verifyNoInteractions(eventPublisher);
     }
 }

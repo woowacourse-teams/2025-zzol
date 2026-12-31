@@ -2,6 +2,7 @@ package coffeeshout.global.redis.config;
 
 import coffeeshout.fixture.BaseEventDummy;
 import coffeeshout.fixture.RoomScopedEventDummy;
+import coffeeshout.fixture.RoomSnapshotPartFake;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -24,6 +25,11 @@ public class RedisStreamResilienceTestConfig {
     @Bean
     public RecordingRoomEventConsumer recordingRoomEventConsumer() {
         return new RecordingRoomEventConsumer();
+    }
+
+    @Bean
+    public RoomSnapshotPartFake roomSnapshotPartFake(RecordingRoomEventConsumer recordingRoomEventConsumer) {
+        return new RoomSnapshotPartFake(recordingRoomEventConsumer::eventIdsOf);
     }
 
     public static class RecordingRoomEventConsumer implements Consumer<RoomScopedEventDummy> {

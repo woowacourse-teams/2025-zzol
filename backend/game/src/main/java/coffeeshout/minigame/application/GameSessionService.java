@@ -8,6 +8,7 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionRepository;
+import coffeeshout.minigame.domain.GameSessionSnapshot;
 import coffeeshout.minigame.domain.MiniGameResult;
 import coffeeshout.minigame.domain.MiniGameScore;
 import coffeeshout.minigame.domain.MiniGameType;
@@ -16,6 +17,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 
 @Service
@@ -42,6 +44,11 @@ public class GameSessionService {
             return;
         }
         gameSessionRepository.save(new GameSession(joinCode, host));
+    }
+
+    public void restoreSession(GameSessionSnapshot snapshot, @Nullable Playable playingGame) {
+        gameSessionRepository.save(
+                GameSession.restore(snapshot, type -> createGame(type, snapshot.joinCode()), playingGame));
     }
 
     /**
@@ -80,7 +87,7 @@ public class GameSessionService {
         final GameSession session = getSession(joinCode);
 
         final List<Playable> games = event.miniGameTypes().stream()
-                .map(type -> miniGameFactoryMap.get(type).create(joinCode.getValue()))
+                .map(type -> createGame(type, joinCode.getValue()))
                 .toList();
 
         session.replaceGames(Gamer.guest(event.hostName()), games);
@@ -146,5 +153,9 @@ public class GameSessionService {
      */
     public List<MiniGameType> getSelectedTypes(JoinCode joinCode) {
         return findSession(joinCode).map(GameSession::getSelectedTypes).orElseGet(List::of);
+    }
+
+    private Playable createGame(MiniGameType type, String joinCode) {
+        return miniGameFactoryMap.get(type).create(joinCode);
     }
 }

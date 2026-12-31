@@ -1,6 +1,7 @@
 package coffeeshout.room.infra.websocket;
 
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.room.application.service.PlayerService;
 import coffeeshout.room.application.service.RoomCommandService;
 import coffeeshout.room.domain.player.PlayerName;
 import coffeeshout.room.infra.websocket.event.RoomStateUpdateEvent;
@@ -19,6 +20,7 @@ import org.springframework.stereotype.Service;
 public class PlayerDisconnectionService {
 
     private final RoomCommandService roomCommandService;
+    private final PlayerService playerService;
     private final ApplicationEventPublisher eventPublisher;
 
     public void cancelReady(String playerKeyStr) {
@@ -59,15 +61,9 @@ public class PlayerDisconnectionService {
 
     private void removePlayerFromRoom(String joinCode, String playerName) {
         try {
-            final boolean removed = roomCommandService.removePlayer(new JoinCode(joinCode), new PlayerName(playerName));
-
-            if (removed) {
-                eventPublisher.publishEvent(new RoomStateUpdateEvent(joinCode, "PLAYER_REMOVED"));
-                log.info("플레이어 방에서 제거 완료: joinCode={}, playerName={}", joinCode, playerName);
-                return;
+            if (!playerService.checkAndKickPlayer(joinCode, playerName)) {
+                log.warn("플레이어 제거 실패 (이미 없음): joinCode={}, playerName={}", joinCode, playerName);
             }
-
-            log.warn("플레이어 제거 실패 (이미 없음): joinCode={}, playerName={}", joinCode, playerName);
         } catch (Exception e) {
             log.error("방에서 플레이어 제거 실패: joinCode={}, playerName={}", joinCode, playerName, e);
         }

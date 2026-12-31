@@ -30,6 +30,10 @@ public final class QrCode {
         return new QrCode(null, QrCodeStatus.ERROR);
     }
 
+    public static QrCode restore(String url, QrCodeStatus status) {
+        return new QrCode(url, status);
+    }
+
     public boolean isPending() {
         return status == QrCodeStatus.PENDING;
     }

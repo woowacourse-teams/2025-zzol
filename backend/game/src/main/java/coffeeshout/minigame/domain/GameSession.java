@@ -3,12 +3,17 @@ package coffeeshout.minigame.domain;
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.Playable;
+import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.global.exception.custom.SystemException;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerState;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 import java.util.Queue;
+import java.util.function.Function;
 import lombok.Getter;
+import org.jspecify.annotations.Nullable;
 
 /**
  * 게임 대기열·완료 목록과 진행 상태를 소유하는 애그리거트.
@@ -29,7 +34,7 @@ public class GameSession {
     private final List<Playable> completedGames;
 
     @Getter
-    private GameSessionStatus status;
+    private volatile GameSessionStatus status;
 
     public GameSession(JoinCode joinCode, Gamer host) {
         this.joinCode = joinCode;
@@ -37,6 +42,55 @@ public class GameSession {
         this.pendingGames = new LinkedList<>();
         this.completedGames = new ArrayList<>();
         this.status = GameSessionStatus.READY;
+    }
+
+    private GameSession(
+            JoinCode joinCode,
+            Gamer host,
+            List<Playable> pendingGames,
+            List<Playable> startedGames,
+            GameSessionStatus status) {
+        this.joinCode = joinCode;
+        this.host = host;
+        this.pendingGames = new LinkedList<>(pendingGames);
+        this.completedGames = new ArrayList<>(startedGames);
+        this.status = status;
+    }
+
+    public static GameSession restore(
+            GameSessionSnapshot snapshot,
+            Function<MiniGameType, Playable> pendingGameFactory,
+            @Nullable Playable playingGame) {
+        if ((snapshot.status() == GameSessionStatus.PLAYING) != (playingGame != null)) {
+            throw new SystemException(
+                    GlobalErrorCode.INTERNAL_SERVER_ERROR, "세션 상태와 진행 중인 게임이 맞지 않습니다: " + snapshot.joinCode());
+        }
+        final List<Playable> startedGames = new ArrayList<>();
+        snapshot.completedGames().forEach(game -> startedGames.add(CompletedGame.restore(game)));
+        if (playingGame != null) {
+            startedGames.add(playingGame);
+        }
+        return new GameSession(
+                new JoinCode(snapshot.joinCode()),
+                snapshot.host().toGamer(),
+                snapshot.pendingGames().stream().map(pendingGameFactory).toList(),
+                startedGames,
+                snapshot.status());
+    }
+
+    public GameSessionSnapshot toSnapshot() {
+        final GameSessionStatus current = status;
+        final int finishedCount =
+                current == GameSessionStatus.PLAYING ? completedGames.size() - 1 : completedGames.size();
+        return new GameSessionSnapshot(
+                joinCode.getValue(),
+                GamerState.from(host),
+                current,
+                getSelectedTypes(),
+                completedGames.stream()
+                        .limit(finishedCount)
+                        .map(CompletedGame::toState)
+                        .toList());
     }
 
     /**
@@ -91,6 +145,10 @@ public class GameSession {
                 .findFirst()
                 .orElseThrow(() ->
                         new BusinessException(GameSessionErrorCode.GAME_NOT_FOUND, "완료된 게임 중 해당 타입이 없습니다: " + type));
+    }
+
+    public Playable getLastStartedGame() {
+        return completedGames.getLast();
     }
 
     public List<MiniGameType> getSelectedTypes() {

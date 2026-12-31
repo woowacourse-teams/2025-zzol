@@ -27,6 +27,38 @@ public class Worm {
         this.gamer = gamer;
     }
 
+    static Worm restore(WormStateSnapshot snapshot) {
+        final Worm worm = new Worm(new Gamer(snapshot.name(), snapshot.userId(), snapshot.colorIndex()));
+        worm.x = snapshot.x();
+        worm.y = snapshot.y();
+        worm.previousX = snapshot.previousX();
+        worm.previousY = snapshot.previousY();
+        worm.angle = snapshot.angle();
+        worm.targetAngle = snapshot.targetAngle();
+        worm.lastSeq = snapshot.lastSeq();
+        worm.alive = snapshot.alive();
+        worm.deathTick = snapshot.deathTick();
+        snapshot.trail().forEach(point -> worm.trail.add(point.x(), point.y()));
+        return worm;
+    }
+
+    WormStateSnapshot toSnapshot() {
+        return new WormStateSnapshot(
+                gamer.getName(),
+                gamer.getUserId(),
+                gamer.getColorIndex(),
+                x,
+                y,
+                previousX,
+                previousY,
+                angle,
+                targetAngle,
+                lastSeq,
+                alive,
+                deathTick,
+                trail.points());
+    }
+
     void spawnAt(double x, double y, double heading) {
         placeAt(x, y, heading);
         trail.add(x, y);

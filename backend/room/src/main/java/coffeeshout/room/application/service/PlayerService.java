@@ -39,9 +39,12 @@ public class PlayerService {
     public void kickPlayer(PlayerKickEvent event) {
         log.info("JoinCode[{}] 플레이어 강퇴 이벤트 처리 - 플레이어: {}", event.joinCode(), event.playerName());
 
-        roomCommandService.removePlayer(new JoinCode(event.joinCode()), new PlayerName(event.playerName()));
+        final JoinCode joinCode = new JoinCode(event.joinCode());
+        roomCommandService.removePlayer(joinCode, new PlayerName(event.playerName()));
 
-        eventPublisher.publishEvent(new PlayerListUpdateEvent(event.joinCode()));
+        if (roomQueryService.existsByJoinCode(joinCode)) {
+            eventPublisher.publishEvent(new PlayerListUpdateEvent(event.joinCode()));
+        }
     }
 
     public List<Player> getPlayers(String joinCode) {

@@ -355,4 +355,57 @@ class WormGameTest {
             softly.assertAll();
         }
     }
+
+    @Nested
+    class 스냅샷 {
+
+        @Test
+        void 복원한_게임은_같은_입력에_원본과_같은_상태로_진행한다() {
+            // given
+            final WormGame original = new WormGame(WormGameRulesFixture.defaultRules());
+            original.setUp(gamers);
+            original.updateState(WormGameState.PLAYING);
+            original.steer("꾹이", 1.0, 1);
+            for (int i = 0; i < 30; i++) {
+                original.tick();
+            }
+            final WormGame restored = WormGame.restore(WormGameRulesFixture.defaultRules(), original.toSnapshot());
+
+            // when
+            for (final WormGame game : List.of(original, restored)) {
+                game.steer("루키", -2.0, 1);
+                for (int i = 0; i < 30; i++) {
+                    game.tick();
+                }
+            }
+
+            // then
+            assertThat(restored.toSnapshot()).isEqualTo(original.toSnapshot());
+        }
+
+        @Test
+        void 사망_틱과_궤적을_그대로_담는다() {
+            // given
+            final WormGame game = new WormGame(collisionRules(0, 0));
+            game.setUp(twoGamers);
+            game.updateState(WormGameState.PLAYING);
+            game.getWorms().findByName("꾹이").placeAt(0, 0, 0);
+            game.getWorms().findByName("루키").placeAt(60, 0, Math.PI);
+            game.tick();
+
+            // when
+            final WormGame restored = WormGame.restore(collisionRules(0, 0), game.toSnapshot());
+
+            // then
+            final Worm worm = restored.getWorms().findByName("꾹이");
+            final SoftAssertions softly = new SoftAssertions();
+            softly.assertThat(worm.isAlive()).isFalse();
+            softly.assertThat(worm.getDeathTick()).isEqualTo(1);
+            softly.assertThat(worm.getTrail().points())
+                    .isEqualTo(game.getWorms().findByName("꾹이").getTrail().points());
+            softly.assertThat(restored.getTickCount()).isEqualTo(1);
+            softly.assertThat(restored.isRoundOver()).isTrue();
+            softly.assertAll();
+        }
+    }
 }

@@ -43,7 +43,7 @@ public class RoomOwnership {
             local ownerId = ARGV[2] .. redis.call('INCR', KEYS[3])
             redis.call('HSET', KEYS[2], ARGV[1], ownerId)
             redis.call('ZADD', KEYS[1], now + ARGV[3], ARGV[1])
-            redis.call('DEL', KEYS[4])
+            redis.call('DEL', KEYS[4], KEYS[5])
             return ownerId
             """, String.class);
 
@@ -85,7 +85,7 @@ public class RoomOwnership {
             end
             redis.call('ZREM', KEYS[1], ARGV[1])
             redis.call('HDEL', KEYS[2], ARGV[1])
-            redis.call('DEL', KEYS[3])
+            redis.call('DEL', KEYS[3], KEYS[4])
             return 1
             """, Long.class);
 
@@ -97,12 +97,14 @@ public class RoomOwnership {
     private volatile String ownerIdPrefix;
 
     public boolean claim(String joinCode) {
-        if (isCurrentOwner(joinCode)) {
-            return true;
-        }
         final String ownerId = stringRedisTemplate.execute(
                 CLAIM_SCRIPT,
-                List.of(LEASE_KEY, RoomOwnerKey.VALUE, EPOCH_KEY, RoomEventStream.key(joinCode)),
+                List.of(
+                        LEASE_KEY,
+                        RoomOwnerKey.VALUE,
+                        EPOCH_KEY,
+                        RoomEventStream.key(joinCode),
+                        RoomEventStream.snapshotKey(joinCode)),
                 joinCode,
                 ownerIdPrefix(),
                 ttlMillis());
@@ -149,7 +151,7 @@ public class RoomOwnership {
     }
 
     @Scheduled(fixedDelayString = "${room-ownership.renew-interval}", scheduler = "roomLeaseScheduler")
-    public void renewLeases() {
+    public synchronized void renewLeases() {
         final Map<String, String> held = Map.copyOf(ownerIds);
         if (held.isEmpty()) {
             return;
@@ -166,19 +168,7 @@ public class RoomOwnership {
         }
     }
 
-    @Scheduled(fixedDelayString = "${room-ownership.takeover-interval}", scheduler = "roomLeaseScheduler")
-    public void takeOverExpiredRooms() {
-        takeExpiredRooms().forEach((joinCode, ownerId) -> {
-            try {
-                log.warn("소유자가 사라진 방을 이어받아 닫습니다: joinCode={}", joinCode);
-                release(joinCode, ownerId);
-            } catch (RuntimeException e) {
-                log.error("이어받은 방을 닫지 못했습니다: joinCode={}", joinCode, e);
-            }
-        });
-    }
-
-    private Map<String, String> takeExpiredRooms() {
+    public synchronized Map<String, String> takeExpiredRooms() {
         final List<String> arguments = new ArrayList<>(List.of(ownerIdPrefix(), ttlMillis()));
         arguments.addAll(ownerIds.keySet());
         final List<String> taken =
@@ -190,10 +180,18 @@ public class RoomOwnership {
         return takenOwnerIds;
     }
 
-    private void release(String joinCode, String ownerId) {
+    public void hold(String joinCode, String ownerId) {
+        ownerIds.put(joinCode, ownerId);
+    }
+
+    public void release(String joinCode, String ownerId) {
         stringRedisTemplate.execute(
                 RELEASE_SCRIPT,
-                List.of(LEASE_KEY, RoomOwnerKey.VALUE, RoomEventStream.key(joinCode)),
+                List.of(
+                        LEASE_KEY,
+                        RoomOwnerKey.VALUE,
+                        RoomEventStream.key(joinCode),
+                        RoomEventStream.snapshotKey(joinCode)),
                 joinCode,
                 ownerId);
     }

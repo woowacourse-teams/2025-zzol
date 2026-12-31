@@ -70,9 +70,9 @@ redisson:
 
 redis:
   room-events:
-    max-length: 1000
     batch-size: 100
     block-timeout: 100ms
+    snapshot-interval: 1h
     ttl: 70m
   stream:
     common-settings:

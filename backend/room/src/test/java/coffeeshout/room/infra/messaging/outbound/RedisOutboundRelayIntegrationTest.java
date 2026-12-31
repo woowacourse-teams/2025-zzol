@@ -23,8 +23,8 @@ import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 class RedisOutboundRelayIntegrationTest extends RoomModuleIntegrationTest {
 
-    private static final String JOIN_CODE = "LEAS";
-    private static final String OTHER_JOIN_CODE = "KEEP";
+    private static final String JOIN_CODE = "LMNS";
+    private static final String OTHER_JOIN_CODE = "KPQR";
 
     private final List<String> received = new CopyOnWriteArrayList<>();
     private final RedisMessageListenerContainer container = new RedisMessageListenerContainer();
@@ -93,6 +93,6 @@ class RedisOutboundRelayIntegrationTest extends RoomModuleIntegrationTest {
 
     private OutboundMessage 델타(String body) {
         return new OutboundMessage(
-                "/topic/room/LEAS/worm", null, body.getBytes(StandardCharsets.UTF_8), "application/json");
+                "/topic/room/LMNS/worm", null, body.getBytes(StandardCharsets.UTF_8), "application/json");
     }
 }

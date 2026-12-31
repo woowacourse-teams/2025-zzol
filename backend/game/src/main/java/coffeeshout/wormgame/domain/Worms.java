@@ -32,6 +32,10 @@ public class Worms {
         return new Worms(spawned);
     }
 
+    static Worms restore(List<WormStateSnapshot> snapshots) {
+        return new Worms(snapshots.stream().map(Worm::restore).toList());
+    }
+
     Worm findByName(String playerName) {
         return worms.stream()
                 .filter(worm -> worm.getGamer().getName().equals(playerName))

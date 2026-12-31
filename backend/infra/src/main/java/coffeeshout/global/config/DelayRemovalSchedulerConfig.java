@@ -39,4 +39,21 @@ public class DelayRemovalSchedulerConfig {
         scheduler.setAcceptTasksAfterContextClose(true);
         return scheduler;
     }
+
+    @Bean(name = "roomSnapshotScheduler")
+    public TaskScheduler roomSnapshotScheduler() {
+        final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("room-snapshot-");
+        scheduler.setAcceptTasksAfterContextClose(true);
+        return scheduler;
+    }
+
+    @Bean(name = "roomTakeoverScheduler")
+    public TaskScheduler roomTakeoverScheduler() {
+        final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("room-takeover-");
+        return scheduler;
+    }
 }

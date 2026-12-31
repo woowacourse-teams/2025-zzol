@@ -7,8 +7,11 @@ import coffeeshout.global.redis.stream.StreamRecordHandler;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.Map;
+import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.LockSupport;
+import java.util.function.Function;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -30,7 +33,7 @@ public class RoomEventSubscriber {
     private final StreamMessageListenerContainer<String, MapRecord<String, String, String>> roomEventContainer;
     private final StreamRecordHandler recordHandler;
     private final RoomOwnership roomOwnership;
-    private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
+    private final Map<String, RoomSubscription> subscriptions = new ConcurrentHashMap<>();
 
     @PostConstruct
     void prepareCounter() {
@@ -42,7 +45,21 @@ public class RoomEventSubscriber {
      */
     public void subscribe(String joinCode, ReadOffset offset) {
         // 소유 확인과 등록이 computeIfAbsent 안에서 함께 일어나야, 그사이 방을 잃어도 구독이 남지 않는다
-        subscriptions.computeIfAbsent(joinCode, key -> roomOwnership.owns(key) ? register(key, offset) : null);
+        subscriptions.computeIfAbsent(
+                joinCode,
+                key -> roomOwnership
+                        .ownerId(key)
+                        .map(ownerId -> register(key, ownerId, offset))
+                        .orElse(null));
+    }
+
+    Set<String> subscribedJoinCodes() {
+        return Set.copyOf(subscriptions.keySet());
+    }
+
+    <T> Optional<T> readBetweenEvents(String joinCode, Function<RoomEventPosition, Optional<T>> reader) {
+        return Optional.ofNullable(subscriptions.get(joinCode))
+                .flatMap(subscribed -> subscribed.progress().readBetweenEvents(reader));
     }
 
     @EventListener
@@ -55,14 +72,16 @@ public class RoomEventSubscriber {
         unsubscribe(event.joinCode());
     }
 
-    private Subscription register(String joinCode, ReadOffset offset) {
-        return roomEventContainer.register(
+    private RoomSubscription register(String joinCode, String ownerId, ReadOffset offset) {
+        final RoomEventProgress progress = new RoomEventProgress(ownerId, offset.getOffset());
+        final Subscription subscription = roomEventContainer.register(
                 StreamReadRequest.builder(StreamOffset.create(RoomEventStream.key(joinCode), offset))
                         // 기본값은 오류 한 번에 구독을 영구히 끊는다
                         .cancelOnError(e -> false)
                         .errorHandler(e -> pauseAfterError(joinCode, e))
                         .build(),
-                message -> handle(joinCode, message));
+                message -> progress.handle(message.getId().getValue(), () -> handle(joinCode, message)));
+        return new RoomSubscription(progress, subscription);
     }
 
     private void handle(String joinCode, MapRecord<String, String, String> message) {
@@ -75,9 +94,10 @@ public class RoomEventSubscriber {
     }
 
     private void unsubscribe(String joinCode) {
-        final Subscription subscription = subscriptions.remove(joinCode);
-        if (subscription != null) {
-            roomEventContainer.remove(subscription);
+        final RoomSubscription subscribed = subscriptions.remove(joinCode);
+        if (subscribed != null) {
+            subscribed.progress().close();
+            roomEventContainer.remove(subscribed.subscription());
         }
     }
 
@@ -89,4 +109,6 @@ public class RoomEventSubscriber {
         log.error("방 이벤트 스트림을 읽지 못했습니다: joinCode={}", joinCode, error);
         LockSupport.parkNanos(ERROR_PAUSE.toNanos());
     }
+
+    private record RoomSubscription(RoomEventProgress progress, Subscription subscription) {}
 }

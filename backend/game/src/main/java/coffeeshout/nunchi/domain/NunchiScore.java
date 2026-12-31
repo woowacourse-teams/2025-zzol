@@ -30,11 +30,9 @@ public class NunchiScore extends MiniGameScore {
     private static final long COLLISION_TIME_PIVOT = 10_000_000_000_000L; // 1e13
 
     private final long value;
-    private final NunchiTier tier;
 
-    private NunchiScore(long value, NunchiTier tier) {
+    private NunchiScore(long value) {
         this.value = value;
-        this.tier = tier;
     }
 
     /**
@@ -42,7 +40,7 @@ public class NunchiScore extends MiniGameScore {
      * 서로 다른 시각이면 동점이 아니다.
      */
     public static NunchiScore solo(long pressInstantMillis) {
-        return new NunchiScore(pressInstantMillis, NunchiTier.SOLO);
+        return new NunchiScore(pressInstantMillis);
     }
 
     /**
@@ -51,16 +49,26 @@ public class NunchiScore extends MiniGameScore {
      */
     public static NunchiScore collision(long collisionInstantMillis) {
         final long banded = COLLISION_BASE + (COLLISION_TIME_PIVOT - collisionInstantMillis);
-        return new NunchiScore(banded, NunchiTier.COLLISION);
+        return new NunchiScore(banded);
     }
 
     /** 미입력(타임아웃) 실패. 모두 동일한 최악 값을 공유해 서로 동점이며 제일 꼴등이다. */
     public static NunchiScore miss() {
-        return new NunchiScore(MISS_VALUE, NunchiTier.MISS);
+        return new NunchiScore(MISS_VALUE);
     }
 
     public NunchiTier getTier() {
-        return tier;
+        return tierOf(value);
+    }
+
+    public static NunchiTier tierOf(long value) {
+        if (value >= MISS_VALUE) {
+            return NunchiTier.MISS;
+        }
+        if (value >= COLLISION_BASE) {
+            return NunchiTier.COLLISION;
+        }
+        return NunchiTier.SOLO;
     }
 
     @Override

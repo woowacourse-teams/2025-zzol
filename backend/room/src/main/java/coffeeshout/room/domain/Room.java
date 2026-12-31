@@ -52,6 +52,32 @@ public class Room {
         return new Room(joinCode, hostName, userId, adjustmentWeight);
     }
 
+    private Room(RoomStateSnapshot snapshot) {
+        this.joinCode = new JoinCode(snapshot.joinCode());
+        this.players = Players.restore(
+                snapshot.joinCode(),
+                snapshot.players().stream().map(Player::restore).toList());
+        this.host = players.getPlayer(new PlayerName(snapshot.hostName()));
+        this.roomState = snapshot.roomState();
+        this.adjustmentWeight = snapshot.adjustmentWeight();
+        this.qrCode = QrCode.restore(snapshot.qrCodeUrl(), snapshot.qrCodeStatus());
+    }
+
+    public static Room restore(RoomStateSnapshot snapshot) {
+        return new Room(snapshot);
+    }
+
+    public RoomStateSnapshot toSnapshot() {
+        return new RoomStateSnapshot(
+                joinCode.getValue(),
+                host.getName().value(),
+                roomState,
+                adjustmentWeight,
+                qrCode.getUrl(),
+                qrCode.getStatus(),
+                players.getPlayers().stream().map(Player::toState).toList());
+    }
+
     public void joinGuest(PlayerName guestName) {
         joinGuest(guestName, null);
     }

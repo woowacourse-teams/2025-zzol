@@ -9,7 +9,6 @@ import org.springframework.validation.annotation.Validated;
 @Validated
 @ConfigurationProperties(prefix = "redis.room-events")
 public record RoomEventProperties(
-        @Positive int maxLength,
         @Positive int batchSize,
         @NotNull Duration blockTimeout,
         @NotNull Duration ttl) {}

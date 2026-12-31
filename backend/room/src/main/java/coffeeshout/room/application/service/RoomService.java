@@ -94,12 +94,12 @@ public class RoomService {
 
     private Room doCreateRoom(String resolvedName, Long userId) {
         final JoinCode joinCode = joinCodeGenerator.generate();
-        saveRoomEntity(joinCode.getValue());
         claimOwnership(joinCode);
 
         final BaseEvent event = new RoomLifecycleEvent.Created(resolvedName, joinCode.getValue());
         final Room room;
         try {
+            saveRoomEntity(joinCode.getValue());
             room = roomCommandService.saveIfAbsentRoom(
                     joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
             streamPublisher.publish(RoomStreamKey.BROADCAST, event);
@@ -118,8 +118,7 @@ public class RoomService {
 
     private void claimOwnership(JoinCode joinCode) {
         if (!roomOwnership.claim(joinCode.getValue())) {
-            throw new SystemException(
-                    GlobalErrorCode.INTERNAL_SERVER_ERROR, "다른 인스턴스가 이미 소유한 방입니다: " + joinCode.getValue());
+            throw new SystemException(GlobalErrorCode.INTERNAL_SERVER_ERROR, "이미 소유자가 있는 방입니다: " + joinCode.getValue());
         }
     }
 

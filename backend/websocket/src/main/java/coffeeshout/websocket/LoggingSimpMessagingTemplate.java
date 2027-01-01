@@ -58,8 +58,7 @@ public class LoggingSimpMessagingTemplate {
             return;
         }
         if (streamId == null) {
-            log.warn("복구 메시지 저장 실패: joinCode={}, destination={}", joinCode, destination);
-            send(destination, null, response, false);
+            log.warn("소유를 확인하지 못한 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination);
             return;
         }
         send(destination, null, response.withId(streamId), false);

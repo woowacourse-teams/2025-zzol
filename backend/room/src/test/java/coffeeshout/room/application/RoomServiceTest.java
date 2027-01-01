@@ -15,6 +15,7 @@ import static org.mockito.Mockito.times;
 import coffeeshout.RoomModuleServiceTest;
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.global.exception.GlobalErrorCode;
+import coffeeshout.global.redis.RoomOwnerKey;
 import coffeeshout.profanity.application.ProfanityFilterService;
 import coffeeshout.profanity.domain.ProfanityWordRepository;
 import coffeeshout.profanity.fixture.ProfanityTestDataSeeder;
@@ -45,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -78,6 +80,9 @@ class RoomServiceTest extends RoomModuleServiceTest {
 
     @Autowired
     ProfanityFilterService profanityFilterService;
+
+    @Autowired
+    StringRedisTemplate stringRedisTemplate;
 
     // 테스트 헬퍼 메서드: enterRoom 대체
     private void joinGuest(JoinCode joinCode, String guestName) {
@@ -337,6 +342,24 @@ class RoomServiceTest extends RoomModuleServiceTest {
 
         // then
         then(roulettePersistenceService).should().saveRouletteResult(argThat(event -> event.winner() != null));
+    }
+
+    @Test
+    void 다른_인스턴스가_이어받은_방의_스핀은_당첨자를_뽑지도_저장하지도_않는다() {
+        // given
+        String hostName = "호스트";
+        Room createdRoom = roomService.createRoom(hostName).room();
+        JoinCode joinCode = createdRoom.getJoinCode();
+        joinGuest(joinCode, "게스트1");
+        ReflectionTestUtils.setField(createdRoom, "roomState", RoomState.ROULETTE);
+        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, joinCode.getValue(), "http://10.0.0.2:8080#99");
+
+        // when
+        roomService.spinRoulette(new RouletteSpinEvent(joinCode.getValue(), hostName, null));
+
+        // then
+        then(roulettePersistenceService).shouldHaveNoInteractions();
+        assertThat(createdRoom.getRoomState()).isEqualTo(RoomState.ROULETTE);
     }
 
     @Test

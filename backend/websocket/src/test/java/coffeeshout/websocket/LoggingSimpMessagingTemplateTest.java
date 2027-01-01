@@ -1,5 +1,6 @@
 package coffeeshout.websocket;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -142,10 +143,9 @@ class LoggingSimpMessagingTemplateTest {
         }
 
         @Test
-        void 복구_저장에_실패해도_보낸다() {
+        void 복구_저장에_실패해_소유를_확인하지_못하면_보내지_않는다() {
             // given
             given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
-            given(simpMessagingTemplate.getMessageConverter()).willReturn(new JacksonJsonMessageConverter());
             given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
                     .willReturn(null);
 
@@ -153,7 +153,26 @@ class LoggingSimpMessagingTemplateTest {
             template.convertAndSend(DESTINATION, response);
 
             // then
-            then(relay).should().relay(any(OutboundMessage.class));
+            then(relay).should(never()).relay(any());
+            then(simpMessagingTemplate).shouldHaveNoInteractions();
+        }
+
+        @Test
+        void 소유가_확인되면_복구_스트림_ID를_붙여_보낸다() {
+            // given
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
+            given(simpMessagingTemplate.getMessageConverter()).willReturn(new JacksonJsonMessageConverter());
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
+                    .willReturn("5-0");
+
+            // when
+            template.convertAndSend(DESTINATION, response);
+
+            // then
+            final ArgumentCaptor<OutboundMessage> captor = ArgumentCaptor.forClass(OutboundMessage.class);
+            then(relay).should().relay(captor.capture());
+            assertThat(new String(captor.getValue().payload(), StandardCharsets.UTF_8))
+                    .contains("5-0");
         }
     }
 

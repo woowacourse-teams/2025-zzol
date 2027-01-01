@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import coffeeshout.WebsocketModuleIntegrationTest;
+import coffeeshout.global.redis.RoomOwnerKey;
 import coffeeshout.websocket.StompSessionManager;
 import coffeeshout.websocket.WsRecoveryService;
 import org.junit.jupiter.api.AfterEach;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 
 @AutoConfigureMockMvc
@@ -22,6 +24,7 @@ class WsRecoveryControllerTest extends WebsocketModuleIntegrationTest {
     private static final String TEST_PLAYER_NAME = "Tester";
     private static final String TEST_SESSION_ID = "session-123";
     private static final String TEST_DESTINATION = "/topic/room/" + TEST_JOIN_CODE;
+    private static final String TEST_OWNER_ID = "http://10.0.0.1:8080#1";
 
     @Autowired
     MockMvc mockMvc;
@@ -31,6 +34,9 @@ class WsRecoveryControllerTest extends WebsocketModuleIntegrationTest {
 
     @Autowired
     WsRecoveryService wsRecoveryService;
+
+    @Autowired
+    StringRedisTemplate stringRedisTemplate;
 
     @AfterEach
     void tearDown() {
@@ -44,7 +50,8 @@ class WsRecoveryControllerTest extends WebsocketModuleIntegrationTest {
         stompSessionManager.registerPlayerSession(TEST_JOIN_CODE, TEST_PLAYER_NAME, TEST_SESSION_ID);
 
         WebSocketResponse<String> response = WebSocketResponse.success("Test Message");
-        String savedStreamId = wsRecoveryService.save(TEST_JOIN_CODE, TEST_DESTINATION, response);
+        stringRedisTemplate.opsForHash().put(RoomOwnerKey.VALUE, TEST_JOIN_CODE, TEST_OWNER_ID);
+        String savedStreamId = wsRecoveryService.save(TEST_JOIN_CODE, TEST_DESTINATION, response, TEST_OWNER_ID);
 
         // when & then
         mockMvc.perform(post("/api/rooms/{joinCode}/recovery", TEST_JOIN_CODE)

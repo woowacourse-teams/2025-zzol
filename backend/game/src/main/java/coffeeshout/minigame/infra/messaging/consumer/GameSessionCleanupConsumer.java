@@ -2,9 +2,11 @@ package coffeeshout.minigame.infra.messaging.consumer;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnershipLostEvent;
 import coffeeshout.minigame.application.GameSessionService;
 import java.util.function.Consumer;
 import lombok.RequiredArgsConstructor;
+import org.springframework.context.event.EventListener;
 import org.springframework.stereotype.Component;
 
 /**
@@ -21,6 +23,11 @@ public class GameSessionCleanupConsumer implements Consumer<RoomLifecycleEvent.R
 
     @Override
     public void accept(RoomLifecycleEvent.Removed event) {
+        gameSessionService.deleteSession(new JoinCode(event.joinCode()));
+    }
+
+    @EventListener
+    public void deleteLostSession(RoomOwnershipLostEvent event) {
         gameSessionService.deleteSession(new JoinCode(event.joinCode()));
     }
 }

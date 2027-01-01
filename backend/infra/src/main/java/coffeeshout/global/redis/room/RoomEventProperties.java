@@ -12,6 +12,4 @@ public record RoomEventProperties(
         @Positive int maxLength,
         @Positive int batchSize,
         @NotNull Duration blockTimeout,
-        @NotNull Duration ttl,
-        @Positive int workers,
-        @Positive int workerQueueCapacity) {}
+        @NotNull Duration ttl) {}

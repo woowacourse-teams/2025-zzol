@@ -6,13 +6,16 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
 import coffeeshout.global.ownership.RoomOwnership;
+import coffeeshout.global.ownership.RoomOwnershipLostEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.DelayedRoomRemovalService;
 import coffeeshout.room.application.service.RoomCommandService;
@@ -71,6 +74,7 @@ class DelayedRoomRemovalServiceTest {
                 roomOwnership);
 
         joinCode = new JoinCode("ABCD");
+        lenient().when(roomOwnership.isCurrentOwner("ABCD")).thenReturn(true);
     }
 
     @Nested
@@ -204,7 +208,56 @@ class DelayedRoomRemovalServiceTest {
 
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            verifyNoInteractions(roomOwnership);
+            then(roomOwnership).should(never()).release(any());
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 다른_인스턴스가_이어받은_방은_메모리에서만_지운다() {
+            given(roomOwnership.isCurrentOwner("ABCD")).willReturn(false);
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            then(roomCommandService).should().delete(joinCode);
+            verifyNoInteractions(wsRecoveryService, streamPublisher);
+        }
+
+        @Test
+        void 소유를_잃으면_임대_스레드가_아니라_삭제_스케줄러에서_메모리의_방만_지운다() {
+            given(roomOwnership.isCurrentOwner("ABCD")).willReturn(false);
+
+            delayedRoomRemovalService.deleteLostRoom(new RoomOwnershipLostEvent("ABCD"));
+
+            verifyNoInteractions(roomCommandService);
+            final ArgumentCaptor<Runnable> taskCaptor = ArgumentCaptor.forClass(Runnable.class);
+            then(taskScheduler).should().schedule(taskCaptor.capture(), any(Instant.class));
+            taskCaptor.getValue().run();
+            then(roomCommandService).should().delete(joinCode);
+            verifyNoInteractions(wsRecoveryService, streamPublisher);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 소유를_확인하지_못하면_이벤트_없이_소유를_반납한다() {
+            given(roomOwnership.isCurrentOwner("ABCD")).willThrow(new RuntimeException("Valkey 장애"));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            then(roomCommandService).should().delete(joinCode);
+            then(roomOwnership).should().release("ABCD");
+            verifyNoInteractions(streamPublisher);
         }
 
         @Test

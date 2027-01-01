@@ -50,6 +50,7 @@ class DelayedPlayerRemovalServiceConcurrencyTest {
         stompSessionManager = new StompSessionManager();
 
         lenient().when(roomOwnership.owns(anyString())).thenReturn(true);
+        lenient().when(roomOwnership.isCurrentOwner(anyString())).thenReturn(true);
         delayedPlayerRemovalService = new DelayedPlayerRemovalService(
                 taskScheduler,
                 TEST_REMOVAL_DELAY,

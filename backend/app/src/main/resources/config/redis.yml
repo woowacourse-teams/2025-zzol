@@ -13,10 +13,8 @@ redis:
   room-events:
     max-length: 1000
     batch-size: 100
-    block-timeout: 100ms
+    block-timeout: 1s
     ttl: 70m
-    workers: 8
-    worker-queue-capacity: 1024
   stream:
     # 공통 기본 설정 (각 스트림에서 오버라이드 가능)
     common-settings:
@@ -87,7 +85,9 @@ redis:
         max-length: 10000
 
 room-ownership:
-  ttl: 70m
+  ttl: 3s
+  renew-interval: 1s
+  takeover-interval: 300ms
   forwarding:
     connect-timeout: 1s
     request-timeout: 10s

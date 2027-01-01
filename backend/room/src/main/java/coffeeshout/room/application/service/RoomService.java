@@ -6,6 +6,8 @@ import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.BaseEvent;
+import coffeeshout.global.redis.room.RoomEventStream;
+import coffeeshout.global.redis.room.RoomEventSubscriber;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.port.RoomEntityRepository;
 import coffeeshout.room.config.RouletteProperties;
@@ -66,6 +68,7 @@ public class RoomService {
     private final RoulettePersistenceService roulettePersistenceService;
     private final RouletteService rouletteService;
     private final RoomOwnership roomOwnership;
+    private final RoomEventSubscriber roomEventSubscriber;
     private final StreamPublisher streamPublisher;
     private final ApplicationEventPublisher eventPublisher;
     private final UserProfileService userProfileService;
@@ -101,6 +104,7 @@ public class RoomService {
                     joinCode, new PlayerName(resolvedName), userId, rouletteProperties.defaultAdjustmentWeight());
             streamPublisher.publish(RoomStreamKey.BROADCAST, event);
             eventPublisher.publishEvent(event);
+            roomEventSubscriber.subscribe(joinCode.getValue(), RoomEventStream.FROM_START);
         } catch (RuntimeException e) {
             roomCommandService.delete(joinCode);
             roomOwnership.release(joinCode.getValue());
@@ -285,6 +289,13 @@ public class RoomService {
     }
 
     public void spinRoulette(RouletteSpinEvent spinEvent) {
+        if (!roomOwnership.isCurrentOwner(spinEvent.joinCode())) {
+            log.warn(
+                    "다른 인스턴스가 이어받은 방의 스핀 이벤트를 버립니다: joinCode={}, eventId={}",
+                    spinEvent.joinCode(),
+                    spinEvent.eventId());
+            return;
+        }
         final RouletteSpinEvent event = spinEvent.winner() != null
                 ? spinEvent
                 : spinEvent.withWinner(pickRouletteWinner(spinEvent.joinCode(), spinEvent.hostName()));

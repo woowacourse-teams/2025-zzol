@@ -37,6 +37,10 @@ public final class SecondInstance implements AutoCloseable {
         return context.getBean(type);
     }
 
+    public <T> T getBean(String name, Class<T> type) {
+        return context.getBean(name, type);
+    }
+
     @Override
     public void close() {
         context.close();

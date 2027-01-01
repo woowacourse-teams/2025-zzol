@@ -38,8 +38,8 @@
   나머지 이벤트는 StreamKey 별로 독립된 스트림으로 적재
       │
       ▼
-[RoomEventReader / RedisStreamListenerStarter]
-  방 이벤트 스트림: 소유 인스턴스의 읽기 스레드 하나가 소유한 방들을 XREAD 한 번에 읽고, 방마다 정해진 작업 스레드로 넘긴다
+[RoomEventSubscriber / RedisStreamListenerStarter]
+  방 이벤트 스트림: StreamMessageListenerContainer 하나에 소유한 방마다 구독을 두고, 구독마다 스레드 하나가 읽고 처리한다
   나머지 스트림: StreamKey별 StreamMessageListenerContainer + 전용 ThreadPool로 폴링
   payload JSON 역직렬화 → @JsonTypeInfo로 구체 타입 복원
   traceparent 필드에서 컨텍스트 복원 → consumer span 스코프 안에서 디스패치
@@ -60,6 +60,7 @@
       │
       ▼
 [OutboundRelay (ADR-0041)]
+  방 토픽 알림은 그 방을 가진 인스턴스만 보낸다. 소유자 ID가 Valkey의 값과 다르면 버린다 (ADR-0042)
   상태 알림·사용자 큐: room:outbound 스트림 / 일시 알림: room:outbound:transient Pub/Sub
   모든 인스턴스가 받아 deliverLocally로 자기 브로커에 넣는다 → 그 인스턴스에 붙은 클라이언트
 ```
@@ -76,7 +77,7 @@
 - WebSocket Handler가 아닌 경로는 동기 `StreamPublisher.publish(...)`를 그대로 쓴다. Outbox 릴레이처럼 발행 성공을 확인해야 하는 경로, Application Service, 이벤트 리스너, Consumer가 여기에 해당한다
 - Consumer는 `java.util.function.Consumer<구체이벤트타입>`을 구현하고 `@Component` 등으로 스프링 빈으로 등록해야 한다. `EventDispatcher`가 이벤트 타입으로 스프링 컨텍스트에서 빈을 조회하는 구조이므로, 빈 등록이 없으면 소비가 일어나지 않는다. 같은 타입의 Consumer가 여럿이면 전부 호출한다(ADR-0025)
 - 순서 보장이 필요한 스트림(카드 선택 등)은 `core-size: 1` 단일 스레드, 브로드캐스트성 스트림은 공용 concurrent 풀을 사용한다
-- 방 범위 이벤트는 넘긴 `StreamKey`와 상관없이 방 이벤트 스트림으로 간다. 같은 방의 이벤트는 종류가 달라도 발행 순서대로 처리하고, 다른 방끼리는 동시에 처리한다. 길이와 작업 스레드 수는 `redis.room-events` 설정을 따른다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
+- 방 범위 이벤트는 넘긴 `StreamKey`와 상관없이 방 이벤트 스트림으로 간다. 같은 방의 이벤트는 종류가 달라도 발행 순서대로 처리하고, 다른 방끼리는 동시에 처리한다. 길이와 읽기 대기 시간은 `redis.room-events` 설정을 따른다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
 
 ---
 

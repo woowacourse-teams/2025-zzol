@@ -29,4 +29,13 @@ public class DelayRemovalSchedulerConfig {
         scheduler.getScheduledThreadPoolExecutor().setExecuteExistingDelayedTasksAfterShutdownPolicy(false);
         return scheduler;
     }
+
+    @Bean(name = "roomLeaseScheduler")
+    public TaskScheduler roomLeaseScheduler() {
+        final ThreadPoolTaskScheduler scheduler = new ThreadPoolTaskScheduler();
+        scheduler.setPoolSize(1);
+        scheduler.setThreadNamePrefix("room-lease-");
+        scheduler.setAcceptTasksAfterContextClose(true);
+        return scheduler;
+    }
 }

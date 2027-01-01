@@ -97,7 +97,7 @@ room:
     prefix: https://coffee-shout.com/join/
 
 room-ownership:
-  ttl: 70m
+  ttl: 10s
 
 otel:
   exporter:

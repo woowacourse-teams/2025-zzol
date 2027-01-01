@@ -9,8 +9,8 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
 /**
- * 순위 변동을 방의 WebSocket 토픽으로 뿌린다. 브로드캐스트 스트림을 소비한 각 인스턴스가
- * 자기 로컬 세션에만 전송하는 기존 알림 경로 그대로다(#1610).
+ * 순위 변동을 방의 WebSocket 토픽으로 뿌린다. 모든 인스턴스가 이벤트를 받지만 방 토픽은 그 방을 가진
+ * 인스턴스만 보내므로 알림은 한 번 나간다. 방이 이미 닫혔으면 나가지 않는다(#1610, ADR-0042).
  */
 @Component
 @RequiredArgsConstructor

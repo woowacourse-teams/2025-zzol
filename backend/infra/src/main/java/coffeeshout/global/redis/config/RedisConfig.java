@@ -2,6 +2,7 @@ package coffeeshout.global.redis.config;
 
 import io.lettuce.core.ClientOptions;
 import io.lettuce.core.api.StatefulConnection;
+import java.time.Duration;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.pool2.impl.GenericObjectPoolConfig;
 import org.springframework.context.annotation.Bean;
@@ -28,7 +29,9 @@ public class RedisConfig {
      */
     static final int REQUEST_QUEUE_SIZE = 10_000;
 
-    static final int BLOCKING_CONNECTION_POOL_SIZE = 64;
+    static final int BLOCKING_CONNECTION_POOL_SIZE = 512;
+
+    static final Duration BLOCKING_CONNECTION_MAX_WAIT = Duration.ofSeconds(1);
 
     private final RedisProperties redisProperties;
 
@@ -44,6 +47,7 @@ public class RedisConfig {
         final GenericObjectPoolConfig<StatefulConnection<?, ?>> pool = new GenericObjectPoolConfig<>();
         pool.setMaxTotal(BLOCKING_CONNECTION_POOL_SIZE);
         pool.setMaxIdle(BLOCKING_CONNECTION_POOL_SIZE);
+        pool.setMaxWait(BLOCKING_CONNECTION_MAX_WAIT);
 
         final LettucePoolingClientConfiguration.LettucePoolingClientConfigurationBuilder clientConfig =
                 LettucePoolingClientConfiguration.builder()

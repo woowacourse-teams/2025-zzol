@@ -97,7 +97,7 @@ L0  순수      :common                                     ← Spring 무관
 | `nickname/`   | ProfanityChecker, WordPicker, 닉네임 제출·검열 이벤트                |
 | `outbox/`     | OutboxSavedEvent, OutboxStatus                            |
 | `persistence/` | LikePattern                                              |
-| `redis/`      | BaseEvent, RoomScopedEvent, WorkQueueEvent, StreamKey 인터페이스 |
+| `redis/`      | BaseEvent, RoomScopedEvent, WorkQueueEvent, StreamKey 인터페이스, RoomOwnerKey |
 
 `:infra` 모듈이 담는 것:
 
@@ -109,7 +109,7 @@ L0  순수      :common                                     ← Spring 무관
 | `metric/`    | HTTP·Redis Stream Micrometer 메트릭 수집             |
 | `outbox/`    | Transactional Outbox (이벤트 유실 방지)                |
 | `lock/`      | Redisson 기반 분산 락                                |
-| `ownership/` | 방 소유 등록 (ADR-0041)                             |
+| `ownership/` | 방 소유 임대, 이어받기, REST 요청 넘기기 (ADR-0041, 0042)   |
 | `health/`    | Spring Actuator 헬스 인디케이터                        |
 | `trace/`     | 관측에 프로파일 태그를 붙이는 ProfileObservationFilter        |
 
@@ -180,7 +180,7 @@ L0  순수      :common                                     ← Spring 무관
 | `MAX-1024` | `WebServerGracefulShutdownLifecycle` | HTTP 요청 드레인 | Spring Boot |
 | `MAX-2048` | `WebServerStartStopLifecycle` | 웹서버 stop | Spring Boot |
 | `1024` | `RedisStreamContainerRegistry` | Stream 폴러 정지 | **우리** (`:infra`) |
-| `1024` | `RoomEventReader` | 방 이벤트 스트림 읽기 정지 | **우리** (`:infra`) |
+| `1024` | `roomEventContainer` | 방 이벤트 구독 정지 | **우리** (`:infra`) |
 | `1024` | `transientOutboundContainer` | 일시 알림 Pub/Sub 구독 정지 | **우리** (`:room`) |
 | `512` | `RedisStreamLagMetricService` | XLEN 게이지 소등 | **우리** (`:infra`) |
 | `0` | `LettuceConnectionFactory` | Redis 커넥션 정지 | spring-data-redis |
@@ -192,6 +192,11 @@ L0  순수      :common                                     ← Spring 무관
 - **phase 512인 게이지 소등이 폴러 정지 뒤, 커넥션 팩토리 앞** — 폴러가 멈춘 뒤에도 백로그는 관측 대상이다.
   기본값(`Integer.MAX_VALUE`)으로 두면 드레인(`spring.lifecycle.timeout-per-shutdown-phase: 5m`) 내내
   액추에이터는 살아 스크레이핑되는데 게이지만 NaN이 된다 (#1642).
+
+방 임대를 연장하는 `roomLeaseScheduler`는 이 표에 없다. `setAcceptTasksAfterContextClose(true)`를 켠 스케줄러는
+phase와 상관없이 빈이 파괴될 때까지 돈다. 그래야 드레인 내내 임대가 연장되고, 아직 처리 중인 방을 다른 인스턴스가
+가져가지 않는다. 커넥션 팩토리가 멈춘 뒤 빈이 파괴되기 전까지 연장 실패 로그가 남을 수 있는데, 이때는 방이 넘어가도
+되는 시점이라 문제가 없다 ([ADR-0042](adr/0042-room-ownership-lease.md)).
 
 컨텍스트 종료 전체 순서는 `AbstractApplicationContext.doClose()`가 정한다 —
 ① `ContextClosedEvent` 발행 → ② 위 표의 lifecycle stop → ③ 빈 파괴. **이벤트가 stop보다 먼저**이므로,

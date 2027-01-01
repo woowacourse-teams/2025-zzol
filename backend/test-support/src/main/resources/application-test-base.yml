@@ -74,8 +74,6 @@ redis:
     batch-size: 100
     block-timeout: 100ms
     ttl: 70m
-    workers: 8
-    worker-queue-capacity: 1024
   stream:
     common-settings:
       max-length: 100
@@ -195,7 +193,9 @@ user:
     hmac-key: "test-email-hmac-key-must-be-at-least-32-chars"
 
 room-ownership:
-  ttl: 70m
+  ttl: 3s
+  renew-interval: 1h
+  takeover-interval: 1h
   forwarding:
     connect-timeout: 1s
     request-timeout: 10s

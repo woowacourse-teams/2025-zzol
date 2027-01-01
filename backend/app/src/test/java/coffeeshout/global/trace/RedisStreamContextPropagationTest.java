@@ -90,7 +90,7 @@ class RedisStreamContextPropagationTest extends IntegrationTestSupport {
 
     @BeforeEach
     void setUp() {
-        Room testRoom = RoomFixture.호스트_꾹이();
+        Room testRoom = RoomFixture.호스트_꾹이(JoinCode.generate());
         roomRepository.save(testRoom);
         joinCode = testRoom.getJoinCode().getValue();
         roomEventStreamFixture.방을_소유하고_스트림을_연다(joinCode);

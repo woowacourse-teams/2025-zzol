@@ -23,9 +23,7 @@ import java.net.http.HttpRequest.BodyPublishers;
 import java.net.http.HttpResponse;
 import java.net.http.HttpResponse.BodyHandlers;
 import java.time.Duration;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -52,7 +50,7 @@ class RoomDistributedConnectionIntegrationTest extends WebSocketIntegrationTestS
 
     @BeforeEach
     void 다른_인스턴스에_방을_만든다() {
-        owner = SecondInstance.start(컨테이너_설정());
+        owner = SecondInstance.start(containerProperties());
         final RoomService ownerRoomService = owner.getBean(RoomService.class);
         joinCode = new JoinCode(
                 ownerRoomService.createRoom(호스트).room().getJoinCode().getValue());
@@ -132,15 +130,5 @@ class RoomDistributedConnectionIntegrationTest extends WebSocketIntegrationTestS
 
     private String 주소(String path) {
         return "http://localhost:" + port + path;
-    }
-
-    private Map<String, Object> 컨테이너_설정() {
-        final Map<String, Object> properties = new HashMap<>();
-        properties.put("spring.datasource.url", mysql.getJdbcUrl());
-        properties.put("spring.datasource.username", mysql.getUsername());
-        properties.put("spring.datasource.password", mysql.getPassword());
-        properties.put("spring.data.redis.host", valkey.getHost());
-        properties.put("spring.data.redis.port", valkey.getMappedPort(6379));
-        return properties;
     }
 }

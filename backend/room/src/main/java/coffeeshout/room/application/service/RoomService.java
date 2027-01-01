@@ -288,6 +288,13 @@ public class RoomService {
     }
 
     public void spinRoulette(RouletteSpinEvent spinEvent) {
+        if (!roomOwnership.isCurrentOwner(spinEvent.joinCode())) {
+            log.warn(
+                    "다른 인스턴스가 이어받은 방의 스핀 이벤트를 버립니다: joinCode={}, eventId={}",
+                    spinEvent.joinCode(),
+                    spinEvent.eventId());
+            return;
+        }
         final RouletteSpinEvent event = spinEvent.winner() != null
                 ? spinEvent
                 : spinEvent.withWinner(pickRouletteWinner(spinEvent.joinCode(), spinEvent.hostName()));

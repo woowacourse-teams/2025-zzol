@@ -75,7 +75,7 @@ public class MemberMiniGameRecordQueryAdapter implements MemberMiniGameRecordQue
                         RESULT.score.max())
                 .from(RESULT)
                 .where(RESULT.userId.isNotNull(), COMPLETED)
-                .groupBy(RESULT.miniGameType, RESULT.userId)
+                .groupBy(RESULT.userId, RESULT.miniGameType)
                 .fetch()
                 .stream()
                 .collect(Collectors.groupingBy(row -> row.get(RESULT.miniGameType)));

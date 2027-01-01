@@ -3,10 +3,13 @@ package coffeeshout.room.infra.persistence;
 import coffeeshout.RoomModuleIntegrationTest;
 import coffeeshout.room.application.port.RoomStatusPort;
 import coffeeshout.room.domain.RoomState;
+import java.util.concurrent.CompletableFuture;
 import org.assertj.core.api.Assertions;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * {@link RoomStatusAdapter#updateStatus(String, RoomState)}가 <b>비트랜잭션 호출</b>에서도
@@ -26,6 +29,9 @@ class RoomStatusAdapterIntegrationTest extends RoomModuleIntegrationTest {
     @Autowired
     private RoomJpaRepository roomJpaRepository;
 
+    @Autowired
+    private TransactionTemplate transactionTemplate;
+
     @Test
     @DisplayName("주변 트랜잭션 없이 updateStatus를 호출해도 room_status가 PLAYING으로 커밋된다")
     void 비트랜잭션_호출도_영속_상태전이가_커밋된다() {
@@ -37,5 +43,19 @@ class RoomStatusAdapterIntegrationTest extends RoomModuleIntegrationTest {
                 .findFirstByJoinCodeOrderByCreatedAtDesc(JOIN_CODE)
                 .orElseThrow();
         Assertions.assertThat(reloaded.getRoomStatus()).isEqualTo(RoomState.PLAYING);
+    }
+
+    @Test
+    void 두_인스턴스가_같은_방을_동시에_바꾸면_늦게_커밋한_쪽이_낙관적_락_예외를_받는다() {
+        // given
+        roomJpaRepository.save(new RoomEntity(JOIN_CODE));
+
+        // when & then
+        Assertions.assertThatThrownBy(() -> transactionTemplate.executeWithoutResult(status -> {
+                    roomStatusPort.updateStatus(JOIN_CODE, RoomState.PLAYING);
+                    CompletableFuture.runAsync(() -> roomStatusPort.updateStatus(JOIN_CODE, RoomState.PLAYING))
+                            .join();
+                }))
+                .isInstanceOf(ObjectOptimisticLockingFailureException.class);
     }
 }

@@ -2,6 +2,7 @@ package coffeeshout.room.application.service;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.QrCode;
 import coffeeshout.room.domain.Room;
@@ -28,6 +29,7 @@ public class RoomCommandService {
     private final RoomQueryService roomQueryService;
     private final StreamPublisher streamPublisher;
     private final RoomPresencePublisher roomPresencePublisher;
+    private final RoomOwnership roomOwnership;
 
     /**
      * 게임 시작에 따른 {@code PLAYING} 전이.
@@ -87,7 +89,7 @@ public class RoomCommandService {
 
         if (room.isEmpty()) {
             delete(joinCode);
-            streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
+            publishIfOwner(new RoomLifecycleEvent.Removed(joinCode.getValue()));
             return true;
         }
 
@@ -238,9 +240,15 @@ public class RoomCommandService {
     private void publishHostChangeIfPromoted(JoinCode joinCode, PlayerName previousHost, Room room) {
         final PlayerName currentHost = room.getHost().getName();
         if (!currentHost.equals(previousHost)) {
-            streamPublisher.publish(
-                    RoomStreamKey.BROADCAST,
-                    new RoomLifecycleEvent.HostChanged(joinCode.getValue(), currentHost.value()));
+            publishIfOwner(new RoomLifecycleEvent.HostChanged(joinCode.getValue(), currentHost.value()));
         }
+    }
+
+    private void publishIfOwner(RoomLifecycleEvent event) {
+        if (!roomOwnership.isCurrentOwner(event.joinCode())) {
+            log.warn("다른 인스턴스가 이어받은 방의 생명주기 이벤트를 발행하지 않습니다: joinCode={}", event.joinCode());
+            return;
+        }
+        streamPublisher.publish(RoomStreamKey.BROADCAST, event);
     }
 }

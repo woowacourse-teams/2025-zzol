@@ -8,6 +8,7 @@ import coffeeshout.room.domain.RoomState;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 
 /**
@@ -33,7 +34,11 @@ public class RoomGameStartListener {
         roomCommandService.markPlaying(new JoinCode(event.joinCode()));
         // 영속 RoomEntity 전이 — 기존 :game의 MiniGamePersistenceService에서 이관(ADR-0034).
         // GameSessionStartedEvent가 :game의 실패 가능 I/O보다 먼저 발행되므로 두 전이 모두 I/O 앞에서 끝난다.
-        roomStatusPort.updateStatus(event.joinCode(), RoomState.PLAYING);
+        try {
+            roomStatusPort.updateStatus(event.joinCode(), RoomState.PLAYING);
+        } catch (ObjectOptimisticLockingFailureException e) {
+            log.info("다른 인스턴스가 먼저 PLAYING으로 바꾼 방입니다: joinCode={}", event.joinCode());
+        }
         log.debug("게임 시작에 따른 방 PLAYING 전이 완료: joinCode={}", event.joinCode());
     }
 }

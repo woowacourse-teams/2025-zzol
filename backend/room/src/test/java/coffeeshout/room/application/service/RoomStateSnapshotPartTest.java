@@ -9,6 +9,7 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import coffeeshout.fixture.RoomFixture;
 import coffeeshout.gamecommon.JoinCode;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.domain.QrCode;
 import coffeeshout.room.domain.Room;
@@ -46,6 +47,9 @@ class RoomStateSnapshotPartTest {
     private RoomPresencePublisher roomPresencePublisher;
 
     @Mock
+    private RoomOwnership roomOwnership;
+
+    @Mock
     private StreamPublisher streamPublisher;
 
     private RoomRepository roomRepository;
@@ -57,8 +61,8 @@ class RoomStateSnapshotPartTest {
     void setUp() {
         roomRepository = new MemoryRoomRepository();
         final RoomQueryService roomQueryService = new RoomQueryService(roomRepository);
-        roomCommandService =
-                new RoomCommandService(roomRepository, roomQueryService, streamPublisher, roomPresencePublisher);
+        roomCommandService = new RoomCommandService(
+                roomRepository, roomQueryService, streamPublisher, roomPresencePublisher, roomOwnership);
         part = new RoomStateSnapshotPart(
                 roomRepository, roomQueryService, roomCommandService, delayedRoomRemovalService, qrCodeService);
         room = roomRepository.save(RoomFixture.호스트_꾹이(JOIN_CODE));

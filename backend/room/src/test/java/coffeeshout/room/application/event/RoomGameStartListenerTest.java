@@ -1,5 +1,7 @@
 package coffeeshout.room.application.event;
 
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.verify;
 
 import coffeeshout.gamecommon.JoinCode;
@@ -13,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 
 @ExtendWith(MockitoExtension.class)
 class RoomGameStartListenerTest {
@@ -39,5 +42,17 @@ class RoomGameStartListenerTest {
         // then
         verify(roomCommandService).markPlaying(new JoinCode("ABCD"));
         verify(roomStatusPort).updateStatus("ABCD", RoomState.PLAYING);
+    }
+
+    @Test
+    void 다른_인스턴스가_먼저_PLAYING으로_바꿔_충돌해도_게임_시작을_막지_않는다() {
+        // given
+        willThrow(new ObjectOptimisticLockingFailureException("room_session", 1L))
+                .given(roomStatusPort)
+                .updateStatus("ABCD", RoomState.PLAYING);
+
+        // when & then
+        assertThatCode(() -> listener.handle(new GameSessionStartedEvent("ABCD")))
+                .doesNotThrowAnyException();
     }
 }

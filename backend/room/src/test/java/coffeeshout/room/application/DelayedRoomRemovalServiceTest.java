@@ -24,6 +24,7 @@ import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -214,7 +215,7 @@ class DelayedRoomRemovalServiceTest {
 
         @Test
         @SuppressWarnings("unchecked")
-        void 다른_인스턴스가_이어받은_방은_메모리에서만_지운다() {
+        void 다른_인스턴스가_이어받은_방은_퇴장을_알리지_않고_메모리에서만_버린다() {
             given(roomOwnership.isCurrentOwner("ABCD")).willReturn(false);
             given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
                     .willAnswer(invocation -> {
@@ -225,8 +226,27 @@ class DelayedRoomRemovalServiceTest {
 
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            then(roomCommandService).should().delete(joinCode);
+            then(roomCommandService).should().discard(joinCode);
+            then(roomCommandService).should(never()).delete(any());
             verifyNoInteractions(wsRecoveryService, streamPublisher);
+        }
+
+        @Test
+        @SuppressWarnings("unchecked")
+        void 예약한_뒤에_같은_코드로_새로_잡은_방은_지우지_않는다() {
+            given(roomOwnership.ownerId("ABCD"))
+                    .willReturn(Optional.of("http://10.0.0.1:8080#1"), Optional.of("http://10.0.0.1:8080#2"));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
+
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
+
+            verifyNoInteractions(roomCommandService, wsRecoveryService, streamPublisher);
+            then(roomOwnership).should(never()).release(any());
         }
 
         @Test
@@ -257,7 +277,6 @@ class DelayedRoomRemovalServiceTest {
 
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            then(roomCommandService).should().delete(joinCode);
             then(roomOwnership).should().release("ABCD");
             verifyNoInteractions(streamPublisher);
         }

@@ -12,6 +12,7 @@ import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -81,8 +82,14 @@ public class DelayedRoomRemovalService {
         try {
             log.info("방 지연 삭제 스케줄링: joinCode={}, delay={}초", joinCode.getValue(), delay.getSeconds());
 
+            final Optional<String> ownerId = roomOwnership.ownerId(joinCode.getValue());
             taskScheduler.schedule(
-                    () -> executeRoomRemoval(joinCode), Instant.now().plus(delay));
+                    () -> {
+                        if (roomOwnership.ownerId(joinCode.getValue()).equals(ownerId)) {
+                            executeRoomRemoval(joinCode);
+                        }
+                    },
+                    Instant.now().plus(delay));
         } catch (Exception e) {
             log.error("방 제거 스케줄링 실패: joinCode={}", joinCode.getValue(), e);
         }
@@ -100,23 +107,24 @@ public class DelayedRoomRemovalService {
 
     private void executeRoomRemoval(JoinCode joinCode) {
         try {
-            roomCommandService.delete(joinCode);
-            closeIfOwner(joinCode);
-            log.info("방 삭제 완료: joinCode={}", joinCode.getValue());
+            removeIfOwner(joinCode);
         } catch (Exception e) {
             log.warn("방 삭제 중 오류 발생: joinCode={}", joinCode.getValue(), e);
         }
     }
 
-    private void closeIfOwner(JoinCode joinCode) {
+    private void removeIfOwner(JoinCode joinCode) {
         try {
             if (!roomOwnership.isCurrentOwner(joinCode.getValue())) {
+                roomCommandService.discard(joinCode);
                 return;
             }
+            roomCommandService.delete(joinCode);
             wsRecoveryService.cleanup(joinCode.getValue());
             // 삭제 완료 후 Stream 발행 — GameSession 정리도 생성과 동일한 Stream 경로를 타야
             // 세션을 소유한 인스턴스에 일관되게 도달한다 (ADR-0025 결정 6, in-process 리스너 금지)
             streamPublisher.publish(RoomStreamKey.BROADCAST, new RoomLifecycleEvent.Removed(joinCode.getValue()));
+            log.info("방 삭제 완료: joinCode={}", joinCode.getValue());
         } catch (RuntimeException e) {
             roomOwnership.release(joinCode.getValue());
             throw e;

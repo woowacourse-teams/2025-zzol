@@ -36,22 +36,32 @@ public class LoggingSimpMessagingTemplate {
         if (payload instanceof WebSocketResponse<?> response) {
             String joinCode = extractJoinCode(destination);
 
-            if (joinCode != null) {
-                final String streamId = wsRecoveryService.save(joinCode, destination, response);
-                if (streamId == null) {
-                    log.warn("복구 메시지 저장 실패: joinCode={}, destination={}", joinCode, destination);
-                    send(destination, null, response, false);
-                    return;
-                }
-                WebSocketResponse<?> responseWithId = response.withId(streamId);
-
-                send(destination, null, responseWithId, false);
+            final OutboundRelay relay = outboundRelay.getIfAvailable();
+            if (joinCode != null && relay != null) {
+                relay.ownerId(joinCode)
+                        .ifPresentOrElse(
+                                ownerId -> sendToRoom(joinCode, destination, response, ownerId),
+                                () -> log.debug(
+                                        "소유하지 않은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination));
                 return;
             }
         }
 
         // 복구 대상이 아닌 경우 그대로 전송
         send(destination, null, payload, false);
+    }
+
+    private void sendToRoom(String joinCode, String destination, WebSocketResponse<?> response, String ownerId) {
+        final String streamId = wsRecoveryService.save(joinCode, destination, response, ownerId);
+        if (WsRecoveryService.NOT_OWNER.equals(streamId)) {
+            log.warn("다른 인스턴스가 이어받은 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination);
+            return;
+        }
+        if (streamId == null) {
+            log.warn("소유를 확인하지 못한 방의 메시지를 버립니다: joinCode={}, destination={}", joinCode, destination);
+            return;
+        }
+        send(destination, null, response.withId(streamId), false);
     }
 
     /**
@@ -107,7 +117,7 @@ public class LoggingSimpMessagingTemplate {
         final OutboundMessage outbound = new OutboundMessage(
                 destination, user, bytes, contentType == null ? "application/json" : contentType.toString());
         if (transientMessage) {
-            relay.relayTransient(outbound);
+            relay.relayTransient(extractJoinCode(destination), outbound);
             return;
         }
         relay.relay(outbound);

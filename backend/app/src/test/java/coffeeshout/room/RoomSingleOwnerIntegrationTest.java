@@ -20,7 +20,6 @@ import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
-import java.util.Map;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,12 +48,7 @@ class RoomSingleOwnerIntegrationTest extends IntegrationTestSupport {
 
     @BeforeEach
     void startSecondInstance() {
-        secondInstance = SecondInstance.start(Map.of(
-                "spring.datasource.url", mysql.getJdbcUrl(),
-                "spring.datasource.username", mysql.getUsername(),
-                "spring.datasource.password", mysql.getPassword(),
-                "spring.data.redis.host", valkey.getHost(),
-                "spring.data.redis.port", valkey.getMappedPort(6379)));
+        secondInstance = SecondInstance.start(containerProperties());
     }
 
     @AfterEach

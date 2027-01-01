@@ -69,9 +69,7 @@ public class DelayedPlayerRemovalService {
 
         final ScheduledFuture<?> future = taskScheduler.schedule(
                 () -> {
-                    if (roomOwnership.owns(joinCode)) {
-                        executePlayerRemoval(playerKey, sessionId, reason);
-                    }
+                    executePlayerRemoval(joinCode, playerKey, sessionId, reason);
                     stompSessionManager.removeSession(sessionId);
                 },
                 Instant.now().plus(removalDelay));
@@ -112,8 +110,11 @@ public class DelayedPlayerRemovalService {
         return true;
     }
 
-    private void executePlayerRemoval(String playerKey, String sessionId, String reason) {
+    private void executePlayerRemoval(String joinCode, String playerKey, String sessionId, String reason) {
         try {
+            if (!roomOwnership.isCurrentOwner(joinCode)) {
+                return;
+            }
             log.info("플레이어 지연 삭제 실행: playerKey={}, sessionId={}, reason={}", playerKey, sessionId, reason);
 
             playerDisconnectionService.handlePlayerDisconnection(playerKey, sessionId, reason);

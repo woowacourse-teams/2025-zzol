@@ -60,6 +60,7 @@
       │
       ▼
 [OutboundRelay (ADR-0041)]
+  방 토픽 알림은 그 방을 가진 인스턴스만 보낸다. 소유자 ID가 Valkey의 값과 다르면 버린다 (ADR-0042)
   상태 알림·사용자 큐: room:outbound 스트림 / 일시 알림: room:outbound:transient Pub/Sub
   모든 인스턴스가 받아 deliverLocally로 자기 브로커에 넣는다 → 그 인스턴스에 붙은 클라이언트
 ```

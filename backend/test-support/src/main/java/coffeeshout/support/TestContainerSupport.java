@@ -1,6 +1,7 @@
 package coffeeshout.support;
 
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -59,11 +60,16 @@ public abstract class TestContainerSupport {
 
     @DynamicPropertySource
     static void registerContainerProperties(DynamicPropertyRegistry registry) {
-        registry.add("spring.datasource.url", mysql::getJdbcUrl);
-        registry.add("spring.datasource.username", mysql::getUsername);
-        registry.add("spring.datasource.password", mysql::getPassword);
-        registry.add("spring.data.redis.host", valkey::getHost);
-        registry.add("spring.data.redis.port", () -> valkey.getMappedPort(VALKEY_PORT));
+        containerProperties().forEach((name, value) -> registry.add(name, () -> value));
+    }
+
+    protected static Map<String, Object> containerProperties() {
+        return Map.of(
+                "spring.datasource.url", mysql.getJdbcUrl(),
+                "spring.datasource.username", mysql.getUsername(),
+                "spring.datasource.password", mysql.getPassword(),
+                "spring.data.redis.host", valkey.getHost(),
+                "spring.data.redis.port", valkey.getMappedPort(VALKEY_PORT));
     }
 
     @BeforeEach

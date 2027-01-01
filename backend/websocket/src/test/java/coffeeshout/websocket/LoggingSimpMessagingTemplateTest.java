@@ -1,5 +1,6 @@
 package coffeeshout.websocket;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -12,7 +13,10 @@ import coffeeshout.websocket.outbound.OutboundMessage;
 import coffeeshout.websocket.outbound.OutboundRelay;
 import coffeeshout.websocket.ui.WebSocketResponse;
 import java.nio.charset.StandardCharsets;
+import java.util.Optional;
 import org.assertj.core.api.SoftAssertions;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -21,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.messaging.Message;
+import org.springframework.messaging.converter.JacksonJsonMessageConverter;
 import org.springframework.messaging.converter.StringMessageConverter;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 
@@ -49,7 +54,7 @@ class LoggingSimpMessagingTemplateTest {
         template.convertAndSendTransient(destination, payload);
 
         // then
-        then(wsRecoveryService).should(never()).save(anyString(), anyString(), any());
+        then(wsRecoveryService).should(never()).save(anyString(), anyString(), any(), anyString());
         then(simpMessagingTemplate).should().convertAndSend(eq(destination), any(WebSocketResponse.class));
     }
 
@@ -88,8 +93,87 @@ class LoggingSimpMessagingTemplateTest {
         template.convertAndSendTransient("/topic/room/ABCD/worm", "델타");
 
         // then
-        then(relay).should().relayTransient(any(OutboundMessage.class));
+        then(relay).should().relayTransient(eq("ABCD"), any(OutboundMessage.class));
         then(relay).should(never()).relay(any(OutboundMessage.class));
+    }
+
+    @Nested
+    class 방_토픽으로_보낼_때 {
+
+        private static final String DESTINATION = "/topic/room/ABCD";
+        private static final String OWNER_ID = "http://10.0.0.1:8080#1";
+
+        private final WebSocketResponse<String> response = WebSocketResponse.success("상태");
+
+        @Mock
+        private OutboundRelay relay;
+
+        @BeforeEach
+        void setUp() {
+            given(outboundRelay.getIfAvailable()).willReturn(relay);
+        }
+
+        @Test
+        void 방을_가지지_않은_인스턴스는_저장하지도_보내지도_않는다() {
+            // given
+            given(relay.ownerId("ABCD")).willReturn(Optional.empty());
+
+            // when
+            template.convertAndSend(DESTINATION, response);
+
+            // then
+            then(wsRecoveryService).shouldHaveNoInteractions();
+            then(relay).should(never()).relay(any());
+            then(simpMessagingTemplate).shouldHaveNoInteractions();
+        }
+
+        @Test
+        void 다른_인스턴스가_이어받은_방이면_보내지_않는다() {
+            // given
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
+                    .willReturn(WsRecoveryService.NOT_OWNER);
+
+            // when
+            template.convertAndSend(DESTINATION, response);
+
+            // then
+            then(relay).should(never()).relay(any());
+            then(simpMessagingTemplate).shouldHaveNoInteractions();
+        }
+
+        @Test
+        void 복구_저장에_실패해_소유를_확인하지_못하면_보내지_않는다() {
+            // given
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
+                    .willReturn(null);
+
+            // when
+            template.convertAndSend(DESTINATION, response);
+
+            // then
+            then(relay).should(never()).relay(any());
+            then(simpMessagingTemplate).shouldHaveNoInteractions();
+        }
+
+        @Test
+        void 소유가_확인되면_복구_스트림_ID를_붙여_보낸다() {
+            // given
+            given(relay.ownerId("ABCD")).willReturn(Optional.of(OWNER_ID));
+            given(simpMessagingTemplate.getMessageConverter()).willReturn(new JacksonJsonMessageConverter());
+            given(wsRecoveryService.save("ABCD", DESTINATION, response, OWNER_ID))
+                    .willReturn("5-0");
+
+            // when
+            template.convertAndSend(DESTINATION, response);
+
+            // then
+            final ArgumentCaptor<OutboundMessage> captor = ArgumentCaptor.forClass(OutboundMessage.class);
+            then(relay).should().relay(captor.capture());
+            assertThat(new String(captor.getValue().payload(), StandardCharsets.UTF_8))
+                    .contains("5-0");
+        }
     }
 
     @Test

@@ -4,6 +4,7 @@ import static org.mockito.BDDMockito.then;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnershipLostEvent;
 import coffeeshout.minigame.application.GameSessionService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -38,5 +39,14 @@ class GameSessionCleanupConsumerTest {
             // then
             then(gameSessionService).should().deleteSession(new JoinCode("ABCD"));
         }
+    }
+
+    @Test
+    void 소유를_잃은_방의_세션을_정리한다() {
+        // when
+        consumer.deleteLostSession(new RoomOwnershipLostEvent("ABCD"));
+
+        // then
+        then(gameSessionService).should().deleteSession(new JoinCode("ABCD"));
     }
 }

@@ -87,7 +87,9 @@ redis:
         max-length: 10000
 
 room-ownership:
-  ttl: 70m
+  ttl: 3s
+  renew-interval: 1s
+  takeover-interval: 300ms
   forwarding:
     connect-timeout: 1s
     request-timeout: 10s

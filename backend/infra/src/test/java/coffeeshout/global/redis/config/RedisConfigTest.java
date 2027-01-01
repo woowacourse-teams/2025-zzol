@@ -5,14 +5,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import coffeeshout.global.redis.config.RedisProperties.Ssl;
 import io.lettuce.core.ClientOptions;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.redis.connection.lettuce.LettuceClientConfiguration;
+import org.springframework.data.redis.connection.lettuce.LettucePoolingClientConfiguration;
 
 class RedisConfigTest {
 
-    private final ClientOptions clientOptions = new RedisConfig(new RedisProperties("localhost", 6379, new Ssl(false)))
+    private final LettuceClientConfiguration clientConfiguration = new RedisConfig(
+                    new RedisProperties("localhost", 6379, new Ssl(false)))
             .redisConnectionFactory()
-            .getClientConfiguration()
-            .getClientOptions()
-            .orElseThrow();
+            .getClientConfiguration();
+    private final ClientOptions clientOptions =
+            clientConfiguration.getClientOptions().orElseThrow();
 
     @Test
     void 커넥션마다_응답을_기다리는_명령_수에_상한을_둔다() {
@@ -25,5 +28,11 @@ class RedisConfigTest {
         // 직접 넣은 옵션이 Spring Data Redis 기본 옵션을 대신한다. 응답이 오지 않는 명령이 영원히 남지 않도록
         // 타임아웃이 켜져 있는지 본다
         assertThat(clientOptions.getTimeoutOptions().isTimeoutCommands()).isTrue();
+    }
+
+    @Test
+    void 블로킹_연결이_모자라면_끝없이_기다리지_않고_예외로_알린다() {
+        final LettucePoolingClientConfiguration pooling = (LettucePoolingClientConfiguration) clientConfiguration;
+        assertThat(pooling.getPoolConfig().getMaxWaitDuration()).isEqualTo(RedisConfig.BLOCKING_CONNECTION_MAX_WAIT);
     }
 }

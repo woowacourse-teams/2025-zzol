@@ -180,7 +180,7 @@ L0  순수      :common                                     ← Spring 무관
 | `MAX-1024` | `WebServerGracefulShutdownLifecycle` | HTTP 요청 드레인 | Spring Boot |
 | `MAX-2048` | `WebServerStartStopLifecycle` | 웹서버 stop | Spring Boot |
 | `1024` | `RedisStreamContainerRegistry` | Stream 폴러 정지 | **우리** (`:infra`) |
-| `1024` | `RoomEventReader` | 방 이벤트 스트림 읽기 정지 | **우리** (`:infra`) |
+| `1024` | `roomEventContainer` | 방 이벤트 구독 정지 | **우리** (`:infra`) |
 | `1024` | `transientOutboundContainer` | 일시 알림 Pub/Sub 구독 정지 | **우리** (`:room`) |
 | `512` | `RedisStreamLagMetricService` | XLEN 게이지 소등 | **우리** (`:infra`) |
 | `0` | `LettuceConnectionFactory` | Redis 커넥션 정지 | spring-data-redis |

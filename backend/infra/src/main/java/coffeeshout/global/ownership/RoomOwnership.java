@@ -9,7 +9,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -135,13 +134,10 @@ public class RoomOwnership {
                 .map(ownerId -> ownerId.substring(0, ownerId.lastIndexOf(EPOCH_SEPARATOR)));
     }
 
-    public Set<String> ownedJoinCodes() {
-        return Set.copyOf(ownerIds.keySet());
-    }
-
     public void release(String joinCode) {
         final String ownerId = ownerIds.remove(joinCode);
         if (ownerId != null) {
+            eventPublisher.publishEvent(new RoomOwnershipReleasedEvent(joinCode));
             release(joinCode, ownerId);
         }
     }

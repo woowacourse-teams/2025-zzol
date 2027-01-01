@@ -10,9 +10,9 @@ public record RoomStateSnapshot(
         double adjustmentWeight,
         String qrCodeUrl,
         QrCodeStatus qrCodeStatus,
-        List<PlayerState> players) {
+        List<PlayerStateSnapshot> players) {
 
-    public record PlayerState(
+    public record PlayerStateSnapshot(
             String name,
             Long userId,
             PlayerType playerType,

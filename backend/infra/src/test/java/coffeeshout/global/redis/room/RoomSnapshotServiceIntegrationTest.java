@@ -294,7 +294,8 @@ class RoomSnapshotServiceIntegrationTest extends InfraModuleIntegrationTest {
     }
 
     private boolean 처리하는_중인가(String code) {
-        return roomEventSubscriber.readBetweenEvents(code, Optional::of).isEmpty();
+        final RoomEventProgress progress = roomEventSubscriber.progresses().get(code);
+        return progress == null || progress.readIfIdle(Optional::of).isEmpty();
     }
 
     private void 다른_인스턴스에_방을_잃는다(String code) {

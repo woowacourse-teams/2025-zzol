@@ -29,12 +29,16 @@ final class RoomEventProgress {
         }
     }
 
-    <T> Optional<T> readBetweenEvents(Function<RoomEventPosition, Optional<T>> reader) {
+    String ownerId() {
+        return ownerId;
+    }
+
+    <T> Optional<T> readIfIdle(Function<String, Optional<T>> reader) {
         if (closed || !lock.tryLock()) {
             return Optional.empty();
         }
         try {
-            return reader.apply(new RoomEventPosition(ownerId, lastId));
+            return reader.apply(lastId);
         } finally {
             lock.unlock();
         }

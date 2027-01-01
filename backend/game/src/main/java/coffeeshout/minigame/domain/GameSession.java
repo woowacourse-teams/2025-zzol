@@ -6,7 +6,7 @@ import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.BusinessException;
 import coffeeshout.global.exception.custom.SystemException;
-import coffeeshout.minigame.domain.GameSessionSnapshot.GamerState;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerSnapshot;
 import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
@@ -44,19 +44,6 @@ public class GameSession {
         this.status = GameSessionStatus.READY;
     }
 
-    private GameSession(
-            JoinCode joinCode,
-            Gamer host,
-            List<Playable> pendingGames,
-            List<Playable> startedGames,
-            GameSessionStatus status) {
-        this.joinCode = joinCode;
-        this.host = host;
-        this.pendingGames = new LinkedList<>(pendingGames);
-        this.completedGames = new ArrayList<>(startedGames);
-        this.status = status;
-    }
-
     public static GameSession restore(
             GameSessionSnapshot snapshot,
             Function<MiniGameType, Playable> pendingGameFactory,
@@ -65,17 +52,15 @@ public class GameSession {
             throw new SystemException(
                     GlobalErrorCode.INTERNAL_SERVER_ERROR, "세션 상태와 진행 중인 게임이 맞지 않습니다: " + snapshot.joinCode());
         }
-        final List<Playable> startedGames = new ArrayList<>();
-        snapshot.completedGames().forEach(game -> startedGames.add(CompletedGame.restore(game)));
+        final GameSession session = new GameSession(
+                new JoinCode(snapshot.joinCode()), snapshot.host().toGamer());
+        session.status = snapshot.status();
+        snapshot.pendingGames().forEach(type -> session.pendingGames.add(pendingGameFactory.apply(type)));
+        snapshot.completedGames().forEach(game -> session.completedGames.add(CompletedGame.restore(game)));
         if (playingGame != null) {
-            startedGames.add(playingGame);
+            session.completedGames.add(playingGame);
         }
-        return new GameSession(
-                new JoinCode(snapshot.joinCode()),
-                snapshot.host().toGamer(),
-                snapshot.pendingGames().stream().map(pendingGameFactory).toList(),
-                startedGames,
-                snapshot.status());
+        return session;
     }
 
     public GameSessionSnapshot toSnapshot() {
@@ -84,12 +69,12 @@ public class GameSession {
                 current == GameSessionStatus.PLAYING ? completedGames.size() - 1 : completedGames.size();
         return new GameSessionSnapshot(
                 joinCode.getValue(),
-                GamerState.from(host),
+                GamerSnapshot.from(host),
                 current,
                 getSelectedTypes(),
                 completedGames.stream()
                         .limit(finishedCount)
-                        .map(CompletedGame::toState)
+                        .map(CompletedGame::snapshotOf)
                         .toList());
     }
 

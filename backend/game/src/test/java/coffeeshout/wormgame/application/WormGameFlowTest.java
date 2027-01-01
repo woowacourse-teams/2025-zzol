@@ -258,7 +258,7 @@ class WormGameFlowTest {
         }
 
         private void 되살린다(WormGameSnapshot snapshot) {
-            restored = service.restore(snapshot);
+            restored = WormGame.restore(WormGameRulesFixture.defaultRules(), snapshot);
             given(session.findCompletedGame(MiniGameType.WORM_GAME)).willReturn(restored);
         }
     }

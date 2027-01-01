@@ -11,7 +11,6 @@ import coffeeshout.wormgame.config.WormGameRulesProperties;
 import coffeeshout.wormgame.config.WormGameTimingProperties;
 import coffeeshout.wormgame.domain.WormGame;
 import coffeeshout.wormgame.domain.WormGameErrorCode;
-import coffeeshout.wormgame.domain.WormGameRules;
 import coffeeshout.wormgame.domain.WormGameSnapshot;
 import coffeeshout.wormgame.domain.WormGameState;
 import coffeeshout.wormgame.domain.event.WormGameStateChangedEvent;
@@ -48,7 +47,6 @@ public class WormGameService implements MiniGameService {
     /** 틱 주기의 단일 출처는 도메인 규칙의 tickMillis다 — 점수(생존 ms)와 스케줄 주기가 어긋나지 않도록. */
     private final Duration tickPeriod;
 
-    private final WormGameRules rules;
     private final long snapshotEveryTicks;
     private final Map<String, ScheduledFuture<?>> tickFutures = new ConcurrentHashMap<>();
 
@@ -62,7 +60,6 @@ public class WormGameService implements MiniGameService {
         this.taskScheduler = taskScheduler;
         this.eventPublisher = eventPublisher;
         this.timing = timing;
-        this.rules = rules.toRules();
         this.tickPeriod = Duration.ofMillis(rules.tickMillis());
         this.snapshotEveryTicks = Math.max(1, timing.snapshotInterval().toMillis() / rules.tickMillis());
     }
@@ -94,12 +91,8 @@ public class WormGameService implements MiniGameService {
 
     public Optional<WormGameSnapshot> capture(WormGame game) {
         synchronized (game) {
-            return game.isStarted() ? Optional.of(game.toSnapshot()) : Optional.empty();
+            return game.isRoundStarted() ? Optional.of(game.toSnapshot()) : Optional.empty();
         }
-    }
-
-    public WormGame restore(WormGameSnapshot snapshot) {
-        return WormGame.restore(rules, snapshot);
     }
 
     public void resume(String joinCode) {

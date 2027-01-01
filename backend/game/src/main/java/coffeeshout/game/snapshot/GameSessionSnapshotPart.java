@@ -7,6 +7,7 @@ import coffeeshout.minigame.application.GameSessionService;
 import coffeeshout.minigame.domain.GameSession;
 import coffeeshout.minigame.domain.GameSessionSnapshot;
 import coffeeshout.minigame.domain.GameSessionStatus;
+import coffeeshout.wormgame.application.WormGameFactory;
 import coffeeshout.wormgame.application.WormGameService;
 import coffeeshout.wormgame.domain.WormGame;
 import java.util.Optional;
@@ -15,10 +16,11 @@ import org.springframework.stereotype.Component;
 
 @Component
 @RequiredArgsConstructor
-public class GameSessionSnapshotPart implements RoomSnapshotPart<GameState> {
+public class GameSessionSnapshotPart implements RoomSnapshotPart<GameSnapshot> {
 
     private final GameSessionService gameSessionService;
     private final WormGameService wormGameService;
+    private final WormGameFactory wormGameFactory;
 
     @Override
     public String name() {
@@ -26,18 +28,18 @@ public class GameSessionSnapshotPart implements RoomSnapshotPart<GameState> {
     }
 
     @Override
-    public Class<GameState> stateType() {
-        return GameState.class;
+    public Class<GameSnapshot> stateType() {
+        return GameSnapshot.class;
     }
 
     @Override
-    public Optional<GameState> capture(String joinCode) {
+    public Optional<GameSnapshot> capture(String joinCode) {
         return gameSessionService.findSession(new JoinCode(joinCode)).flatMap(this::capture);
     }
 
     @Override
-    public void restore(String joinCode, GameState state) {
-        final Playable playingGame = state.wormGame() == null ? null : wormGameService.restore(state.wormGame());
+    public void restore(String joinCode, GameSnapshot state) {
+        final Playable playingGame = state.wormGame() == null ? null : wormGameFactory.restore(state.wormGame());
         gameSessionService.restoreSession(state.session(), playingGame);
     }
 
@@ -53,13 +55,13 @@ public class GameSessionSnapshotPart implements RoomSnapshotPart<GameState> {
         gameSessionService.deleteSession(new JoinCode(joinCode));
     }
 
-    private Optional<GameState> capture(GameSession session) {
+    private Optional<GameSnapshot> capture(GameSession session) {
         final GameSessionSnapshot snapshot = session.toSnapshot();
         if (snapshot.status() != GameSessionStatus.PLAYING) {
-            return Optional.of(new GameState(snapshot, null));
+            return Optional.of(new GameSnapshot(snapshot, null));
         }
         return session.getLastStartedGame() instanceof WormGame wormGame
-                ? wormGameService.capture(wormGame).map(worm -> new GameState(snapshot, worm))
+                ? wormGameService.capture(wormGame).map(worm -> new GameSnapshot(snapshot, worm))
                 : Optional.empty();
     }
 }

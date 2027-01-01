@@ -2,22 +2,20 @@ package coffeeshout.global.redis.room;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
 import static org.mockito.Mockito.inOrder;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.global.ownership.RoomOwnership;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -26,7 +24,6 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.data.redis.RedisConnectionFailureException;
 
 @ExtendWith(MockitoExtension.class)
@@ -47,9 +44,6 @@ class RoomSnapshotServiceTest {
     private RoomSnapshotStore roomSnapshotStore;
 
     @Mock
-    private ObjectProvider<RoomSnapshotPart<?>> partProvider;
-
-    @Mock
     private RoomSnapshotPart<String> part;
 
     private RoomSnapshotService roomSnapshotService;
@@ -58,10 +52,9 @@ class RoomSnapshotServiceTest {
     void setUp() {
         given(part.name()).willReturn("part");
         given(part.stateType()).willReturn(String.class);
-        given(partProvider.stream()).willAnswer(invocation -> Stream.of(part));
         given(roomOwnership.takeExpiredRooms()).willReturn(Map.of(JOIN_CODE, OWNER_ID));
         roomSnapshotService = new RoomSnapshotService(
-                roomOwnership, roomEventSubscriber, roomSnapshotStore, partProvider, new ObjectMapper());
+                roomOwnership, roomEventSubscriber, roomSnapshotStore, List.of(part), new ObjectMapper());
     }
 
     @Test
@@ -90,7 +83,7 @@ class RoomSnapshotServiceTest {
 
         // then
         then(roomOwnership).should(never()).hold(any(), any());
-        then(roomOwnership).should(never()).release(any(), any());
+        then(roomOwnership).should(never()).unregister(any(), any());
         verifyNoInteractions(roomEventSubscriber);
     }
 
@@ -121,7 +114,7 @@ class RoomSnapshotServiceTest {
 
         // then
         then(part).should(never()).restore(any(), any());
-        then(roomOwnership).should().release(JOIN_CODE, OWNER_ID);
+        then(roomOwnership).should().unregister(JOIN_CODE, OWNER_ID);
     }
 
     @Test
@@ -140,20 +133,18 @@ class RoomSnapshotServiceTest {
     @Test
     void 한_방을_저장하지_못해도_나머지_방은_저장한다() {
         // given
-        final RoomEventSubscriber subscriber = mock(RoomEventSubscriber.class);
-        given(subscriber.subscribedJoinCodes()).willReturn(new LinkedHashSet<>(List.of("FAIL", JOIN_CODE)));
-        given(subscriber.readBetweenEvents(any(), any())).willAnswer(invocation -> {
-            if ("FAIL".equals(invocation.getArgument(0))) {
-                throw new IllegalStateException("의도된 실패");
-            }
-            return Optional.empty();
-        });
+        final Map<String, RoomEventProgress> progresses = new LinkedHashMap<>();
+        progresses.put("FAIL", new RoomEventProgress(OWNER_ID, "5-0"));
+        progresses.put(JOIN_CODE, new RoomEventProgress(OWNER_ID, "5-0"));
+        given(roomEventSubscriber.progresses()).willReturn(progresses);
+        given(part.capture("FAIL")).willThrow(new IllegalStateException("의도된 실패"));
+        given(part.capture(JOIN_CODE)).willReturn(Optional.of("상태"));
 
         // when
-        new RoomSnapshotService(roomOwnership, subscriber, roomSnapshotStore, partProvider, new ObjectMapper())
-                .saveSnapshots();
+        roomSnapshotService.saveSnapshots();
 
         // then
-        then(subscriber).should().readBetweenEvents(argThat(JOIN_CODE::equals), any());
+        then(roomSnapshotStore).should().save(JOIN_CODE, OWNER_ID, SNAPSHOT);
+        then(roomSnapshotStore).should(never()).save(eq("FAIL"), any(), any());
     }
 }

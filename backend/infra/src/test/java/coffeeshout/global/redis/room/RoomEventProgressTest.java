@@ -32,13 +32,13 @@ class RoomEventProgressTest {
         기다린다(started);
 
         // when
-        final Optional<RoomEventPosition> whileHandling = progress.readBetweenEvents(Optional::of);
+        final Optional<String> whileHandling = progress.readIfIdle(Optional::of);
         gate.countDown();
         handling.join();
 
         // then
         assertThat(whileHandling).isEmpty();
-        assertThat(progress.readBetweenEvents(Optional::of)).contains(new RoomEventPosition(OWNER_ID, "1-0"));
+        assertThat(progress.readIfIdle(Optional::of)).contains("1-0");
     }
 
     @Test
@@ -47,7 +47,7 @@ class RoomEventProgressTest {
         final CountDownLatch handled = new CountDownLatch(1);
 
         // when
-        final Optional<Long> remainingWhileReading = progress.readBetweenEvents(position -> {
+        final Optional<Long> remainingWhileReading = progress.readIfIdle(lastId -> {
             CompletableFuture.runAsync(() -> progress.handle("1-0", handled::countDown));
             return Optional.of(기다린다(handled, 300));
         });
@@ -68,7 +68,7 @@ class RoomEventProgressTest {
 
         // then
         assertThat(handled.getCount()).isEqualTo(1);
-        assertThat(progress.readBetweenEvents(Optional::of)).isEmpty();
+        assertThat(progress.readIfIdle(Optional::of)).isEmpty();
     }
 
     private static void 기다린다(CountDownLatch latch) {

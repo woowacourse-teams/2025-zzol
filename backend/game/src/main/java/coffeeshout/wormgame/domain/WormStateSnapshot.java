@@ -1,11 +1,10 @@
 package coffeeshout.wormgame.domain;
 
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerSnapshot;
 import java.util.List;
 
 public record WormStateSnapshot(
-        String name,
-        Long userId,
-        Integer colorIndex,
+        GamerSnapshot gamer,
         double x,
         double y,
         double previousX,

@@ -460,7 +460,7 @@ class GameSessionTest {
                 softly.assertThat(snapshot.status()).isEqualTo(GameSessionStatus.PLAYING);
                 softly.assertThat(snapshot.pendingGames()).isEmpty();
                 softly.assertThat(snapshot.completedGames())
-                        .extracting(GameSessionSnapshot.CompletedGameState::type)
+                        .extracting(GameSessionSnapshot.CompletedGameSnapshot::type)
                         .containsExactly(MiniGameType.CARD_GAME);
             });
         }

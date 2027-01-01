@@ -10,7 +10,6 @@ import coffeeshout.global.ownership.RoomOwnership;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Set;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.SmartLifecycle;
@@ -52,9 +51,9 @@ class RoomSnapshotSchedulerTest {
             return Map.of();
         });
         final RoomEventSubscriber roomEventSubscriber = mock(RoomEventSubscriber.class);
-        given(roomEventSubscriber.subscribedJoinCodes()).willAnswer(invocation -> {
+        given(roomEventSubscriber.progresses()).willAnswer(invocation -> {
             saves.incrementAndGet();
-            return Set.of();
+            return Map.of();
         });
         final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getEnvironment()

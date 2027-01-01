@@ -22,7 +22,7 @@ import coffeeshout.room.application.service.RoomService;
 import coffeeshout.room.domain.QrCodeStatus;
 import coffeeshout.room.domain.RoomState;
 import coffeeshout.room.domain.RoomStateSnapshot;
-import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
+import coffeeshout.room.domain.RoomStateSnapshot.PlayerStateSnapshot;
 import coffeeshout.room.domain.event.PlayerReadyEvent;
 import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.room.infra.websocket.PlayerDisconnectionService;
@@ -125,7 +125,7 @@ class RoomTakeoverIntegrationTest extends WebSocketIntegrationTestSupport {
             softly.assertThat(statusCode).isEqualTo(200);
             softly.assertThat(방의_상태(roomQueryService).qrCodeUrl()).isEqualTo(before.qrCodeUrl());
             softly.assertThat(방의_상태(roomQueryService).players())
-                    .extracting(PlayerState::name, PlayerState::colorIndex)
+                    .extracting(PlayerStateSnapshot::name, PlayerStateSnapshot::colorIndex)
                     .containsExactlyElementsOf(before.players().stream()
                             .map(player -> tuple(player.name(), player.colorIndex()))
                             .toList());
@@ -133,7 +133,7 @@ class RoomTakeoverIntegrationTest extends WebSocketIntegrationTestSupport {
         });
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(방의_상태(roomQueryService).players())
-                        .extracting(PlayerState::name, PlayerState::isReady)
+                        .extracting(PlayerStateSnapshot::name, PlayerStateSnapshot::isReady)
                         .containsExactly(tuple(호스트, true), tuple(게스트, true)));
 
         // when
@@ -141,7 +141,7 @@ class RoomTakeoverIntegrationTest extends WebSocketIntegrationTestSupport {
 
         // then
         assertThat(방의_상태(roomQueryService).players())
-                .extracting(PlayerState::name)
+                .extracting(PlayerStateSnapshot::name)
                 .containsExactly(호스트, 게스트, "늦은손님");
     }
 
@@ -164,7 +164,7 @@ class RoomTakeoverIntegrationTest extends WebSocketIntegrationTestSupport {
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> SoftAssertions.assertSoftly(softly -> {
                     softly.assertThat(방의_상태(roomQueryService).players())
-                            .extracting(PlayerState::name)
+                            .extracting(PlayerStateSnapshot::name)
                             .containsExactly(게스트);
                     softly.assertThat(방_호스트()).isEqualTo(게스트);
                     softly.assertThat(세션_호스트(gameSessionService)).isEqualTo(게스트);

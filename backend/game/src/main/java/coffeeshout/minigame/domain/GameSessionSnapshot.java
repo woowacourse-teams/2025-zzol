@@ -5,15 +5,15 @@ import java.util.List;
 
 public record GameSessionSnapshot(
         String joinCode,
-        GamerState host,
+        GamerSnapshot host,
         GameSessionStatus status,
         List<MiniGameType> pendingGames,
-        List<CompletedGameState> completedGames) {
+        List<CompletedGameSnapshot> completedGames) {
 
-    public record GamerState(String name, Long userId, Integer colorIndex) {
+    public record GamerSnapshot(String name, Long userId, Integer colorIndex) {
 
-        public static GamerState from(Gamer gamer) {
-            return new GamerState(gamer.getName(), gamer.getUserId(), gamer.getColorIndex());
+        public static GamerSnapshot from(Gamer gamer) {
+            return new GamerSnapshot(gamer.getName(), gamer.getUserId(), gamer.getColorIndex());
         }
 
         public Gamer toGamer() {
@@ -21,7 +21,7 @@ public record GameSessionSnapshot(
         }
     }
 
-    public record CompletedGameState(MiniGameType type, List<PlayerRecord> records) {}
+    public record CompletedGameSnapshot(MiniGameType type, List<PlayerRecord> records) {}
 
-    public record PlayerRecord(GamerState gamer, long score, int rank) {}
+    public record PlayerRecord(GamerSnapshot gamer, long score, int rank) {}
 }

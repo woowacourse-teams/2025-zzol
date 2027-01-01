@@ -2,6 +2,7 @@ package coffeeshout.wormgame.domain;
 
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerSnapshot;
 import lombok.Getter;
 
 @Getter
@@ -28,7 +29,7 @@ public class Worm {
     }
 
     static Worm restore(WormStateSnapshot snapshot) {
-        final Worm worm = new Worm(new Gamer(snapshot.name(), snapshot.userId(), snapshot.colorIndex()));
+        final Worm worm = new Worm(snapshot.gamer().toGamer());
         worm.x = snapshot.x();
         worm.y = snapshot.y();
         worm.previousX = snapshot.previousX();
@@ -44,9 +45,7 @@ public class Worm {
 
     WormStateSnapshot toSnapshot() {
         return new WormStateSnapshot(
-                gamer.getName(),
-                gamer.getUserId(),
-                gamer.getColorIndex(),
+                GamerSnapshot.from(gamer),
                 x,
                 y,
                 previousX,

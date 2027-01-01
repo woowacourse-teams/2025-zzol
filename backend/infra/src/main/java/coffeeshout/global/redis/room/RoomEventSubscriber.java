@@ -7,11 +7,9 @@ import coffeeshout.global.redis.stream.StreamRecordHandler;
 import jakarta.annotation.PostConstruct;
 import java.time.Duration;
 import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.LockSupport;
-import java.util.function.Function;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -49,13 +47,10 @@ public class RoomEventSubscriber {
                         .orElse(null));
     }
 
-    Set<String> subscribedJoinCodes() {
-        return Set.copyOf(subscriptions.keySet());
-    }
-
-    <T> Optional<T> readBetweenEvents(String joinCode, Function<RoomEventPosition, Optional<T>> reader) {
-        return Optional.ofNullable(subscriptions.get(joinCode))
-                .flatMap(subscribed -> subscribed.progress().readBetweenEvents(reader));
+    Map<String, RoomEventProgress> progresses() {
+        return subscriptions.entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey, entry -> entry.getValue().progress()));
     }
 
     @EventListener

@@ -140,7 +140,7 @@ public class RoomOwnership {
         final String ownerId = ownerIds.remove(joinCode);
         if (ownerId != null) {
             eventPublisher.publishEvent(new RoomOwnershipReleasedEvent(joinCode));
-            release(joinCode, ownerId);
+            unregister(joinCode, ownerId);
         }
     }
 
@@ -177,7 +177,7 @@ public class RoomOwnership {
         ownerIds.put(joinCode, ownerId);
     }
 
-    public void release(String joinCode, String ownerId) {
+    public void unregister(String joinCode, String ownerId) {
         stringRedisTemplate.execute(
                 RELEASE_SCRIPT,
                 List.of(

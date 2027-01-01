@@ -75,7 +75,7 @@ public class Room {
                 adjustmentWeight,
                 qrCode.getUrl(),
                 qrCode.getStatus(),
-                players.getPlayers().stream().map(Player::toState).toList());
+                players.getPlayers().stream().map(Player::toSnapshot).toList());
     }
 
     public void joinGuest(PlayerName guestName) {

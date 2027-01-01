@@ -4,8 +4,8 @@ import coffeeshout.gamecommon.Gamer;
 import coffeeshout.gamecommon.Playable;
 import coffeeshout.global.exception.GlobalErrorCode;
 import coffeeshout.global.exception.custom.SystemException;
-import coffeeshout.minigame.domain.GameSessionSnapshot.CompletedGameState;
-import coffeeshout.minigame.domain.GameSessionSnapshot.GamerState;
+import coffeeshout.minigame.domain.GameSessionSnapshot.CompletedGameSnapshot;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerSnapshot;
 import coffeeshout.minigame.domain.GameSessionSnapshot.PlayerRecord;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,26 +23,26 @@ public class CompletedGame implements Playable {
         this.scores = scores;
     }
 
-    public static CompletedGame restore(CompletedGameState state) {
+    public static CompletedGame restore(CompletedGameSnapshot snapshot) {
         final Map<Gamer, Integer> ranks = new LinkedHashMap<>();
         final Map<Gamer, MiniGameScore> scores = new LinkedHashMap<>();
-        for (PlayerRecord record : state.records()) {
+        for (PlayerRecord record : snapshot.records()) {
             final Gamer gamer = record.gamer().toGamer();
             ranks.put(gamer, record.rank());
             scores.put(gamer, new CompletedGameScore(record.score()));
         }
-        return new CompletedGame(state.type(), new MiniGameResult(ranks), scores);
+        return new CompletedGame(snapshot.type(), new MiniGameResult(ranks), scores);
     }
 
-    public static CompletedGameState toState(Playable game) {
+    public static CompletedGameSnapshot snapshotOf(Playable game) {
         final MiniGameResult result = game.getResult();
         final List<PlayerRecord> records = game.getScores().entrySet().stream()
                 .map(entry -> new PlayerRecord(
-                        GamerState.from(entry.getKey()),
+                        GamerSnapshot.from(entry.getKey()),
                         entry.getValue().getValue(),
                         result.getPlayerRank(entry.getKey())))
                 .toList();
-        return new CompletedGameState(game.getMiniGameType(), records);
+        return new CompletedGameSnapshot(game.getMiniGameType(), records);
     }
 
     @Override

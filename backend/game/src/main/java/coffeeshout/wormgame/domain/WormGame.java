@@ -109,7 +109,7 @@ public class WormGame implements Playable {
         }
     }
 
-    public boolean isStarted() {
+    public boolean isRoundStarted() {
         return state != WormGameState.DESCRIPTION && state != WormGameState.PREPARE;
     }
 

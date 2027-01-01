@@ -341,7 +341,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
             final String ownerId = mine.takeExpiredRooms().get(joinCode);
 
             // when
-            mine.release(joinCode, ownerId);
+            mine.unregister(joinCode, ownerId);
 
             // then
             SoftAssertions.assertSoftly(softly -> {

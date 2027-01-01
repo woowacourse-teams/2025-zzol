@@ -48,12 +48,12 @@ class GameSessionSnapshotPartTest {
 
     private GameSessionService gameSessionService;
     private GameSessionSnapshotPart part;
+    final WormGameFactory wormGameFactory = new WormGameFactory(WormGameRulesFixture.defaultProperties());
 
     @BeforeEach
     void setUp() {
         gameSessionService = new GameSessionService(
-                new MemoryGameSessionRepository(),
-                List.of(new CardGameFactory(), new WormGameFactory(WormGameRulesFixture.defaultProperties())));
+                new MemoryGameSessionRepository(), List.of(new CardGameFactory(), wormGameFactory));
         final WormGameTimingProperties timing = new WormGameTimingProperties(
                 Duration.ofMillis(1),
                 Duration.ofMillis(1),
@@ -67,7 +67,8 @@ class GameSessionSnapshotPartTest {
                         taskScheduler,
                         mock(ApplicationEventPublisher.class),
                         timing,
-                        WormGameRulesFixture.defaultProperties()));
+                        WormGameRulesFixture.defaultProperties()),
+                wormGameFactory);
         gameSessionService.initSession(JOIN_CODE, host);
     }
 
@@ -107,7 +108,7 @@ class GameSessionSnapshotPartTest {
             // given
             게임을_시작한다(MiniGameType.WORM_GAME, MiniGameType.CARD_GAME);
             gameSessionService.finishGame(JOIN_CODE);
-            final GameState captured = part.capture(CODE).orElseThrow();
+            final GameSnapshot captured = part.capture(CODE).orElseThrow();
             part.discard(CODE);
 
             // when
@@ -135,7 +136,7 @@ class GameSessionSnapshotPartTest {
             for (int i = 0; i < 20; i++) {
                 game.tick();
             }
-            final GameState captured = part.capture(CODE).orElseThrow();
+            final GameSnapshot captured = part.capture(CODE).orElseThrow();
             part.discard(CODE);
 
             // when
@@ -162,7 +163,7 @@ class GameSessionSnapshotPartTest {
         @Test
         void 남아_있던_세션은_스냅샷의_세션으로_바뀐다() {
             // given
-            final GameState captured = part.capture(CODE).orElseThrow();
+            final GameSnapshot captured = part.capture(CODE).orElseThrow();
             게임을_시작한다(MiniGameType.CARD_GAME);
 
             // when
@@ -193,7 +194,7 @@ class GameSessionSnapshotPartTest {
         gameSessionService.startGame(JOIN_CODE, host, gamers);
     }
 
-    private GameState JSON으로_저장했다_읽는다(GameState state) throws JsonProcessingException {
+    private GameSnapshot JSON으로_저장했다_읽는다(GameSnapshot state) throws JsonProcessingException {
         final ObjectMapper objectMapper = new ObjectMapper();
         return objectMapper.readValue(objectMapper.writeValueAsString(state), part.stateType());
     }

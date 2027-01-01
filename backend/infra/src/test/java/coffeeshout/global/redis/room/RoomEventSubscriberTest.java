@@ -116,8 +116,9 @@ class RoomEventSubscriberTest {
         이벤트를_받는다();
 
         // then
-        assertThat(subscriber.readBetweenEvents(JOIN_CODE, Optional::of))
-                .contains(new RoomEventPosition(OWNER_ID, RECORD_ID));
+        final RoomEventProgress progress = subscriber.progresses().get(JOIN_CODE);
+        assertThat(progress.ownerId()).isEqualTo(OWNER_ID);
+        assertThat(progress.readIfIdle(Optional::of)).contains(RECORD_ID);
     }
 
     @Test

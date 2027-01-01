@@ -1,7 +1,7 @@
 package coffeeshout.room.domain.player;
 
 import coffeeshout.gamecommon.Gamer;
-import coffeeshout.room.domain.RoomStateSnapshot.PlayerState;
+import coffeeshout.room.domain.RoomStateSnapshot.PlayerStateSnapshot;
 import coffeeshout.room.domain.roulette.Probability;
 import java.util.Objects;
 import lombok.Getter;
@@ -39,16 +39,16 @@ public class Player {
         return new Player(name, userId, false, PlayerType.GUEST);
     }
 
-    public static Player restore(PlayerState state) {
-        final Player player =
-                new Player(new PlayerName(state.name()), state.userId(), state.isReady(), state.playerType());
-        player.colorIndex = state.colorIndex();
-        player.probability = new Probability(state.probability());
+    public static Player restore(PlayerStateSnapshot snapshot) {
+        final Player player = new Player(
+                new PlayerName(snapshot.name()), snapshot.userId(), snapshot.isReady(), snapshot.playerType());
+        player.colorIndex = snapshot.colorIndex();
+        player.probability = new Probability(snapshot.probability());
         return player;
     }
 
-    public PlayerState toState() {
-        return new PlayerState(name.value(), userId, playerType, isReady, colorIndex, probability.value());
+    public PlayerStateSnapshot toSnapshot() {
+        return new PlayerStateSnapshot(name.value(), userId, playerType, isReady, colorIndex, probability.value());
     }
 
     public boolean sameName(PlayerName playerName) {

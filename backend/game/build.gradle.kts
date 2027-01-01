@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.spring.boot.jackson2)
     // 회원 기록 집계 어댑터(#1794)가 JPAQueryFactory를 쓴다
     implementation(libs.querydsl.jpa)
+    // 회원 점수 분포 캐시. 버전은 Spring Boot BOM을 따른다
+    implementation("com.github.ben-manes.caffeine:caffeine")
 
     annotationProcessor(variantOf(libs.querydsl.apt) { classifier("jpa") })
     annotationProcessor("jakarta.annotation:jakarta.annotation-api")

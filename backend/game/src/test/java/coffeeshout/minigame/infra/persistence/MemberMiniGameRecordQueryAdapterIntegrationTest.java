@@ -12,7 +12,11 @@ import coffeeshout.gamecommon.MemberMiniGameRecordQuery;
 import coffeeshout.gamecommon.MemberMiniGameRecordQuery.GameRecord;
 import coffeeshout.gamecommon.MemberMiniGameRecordQuery.MiniGameRecords;
 import coffeeshout.gamecommon.MemberMiniGameRecordQuery.MostPlayed;
+import coffeeshout.minigame.config.MemberRecordCacheProperties;
 import coffeeshout.minigame.domain.MiniGameType;
+import com.querydsl.jpa.impl.JPAQueryFactory;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.util.concurrent.ExecutorService;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -36,6 +40,17 @@ class MemberMiniGameRecordQueryAdapterIntegrationTest extends GameModuleIntegrat
     private static final long 타임아웃 = 999_999_999L;
 
     @Autowired
+    private JPAQueryFactory queryFactory;
+
+    @Autowired
+    private ScoreDistributionQuery scoreDistributionQuery;
+
+    @Autowired
+    private MemberRecordCacheProperties cacheProperties;
+
+    @Autowired
+    private ExecutorService virtualThreadExecutor;
+
     private MemberMiniGameRecordQuery memberMiniGameRecordQuery;
 
     @Autowired
@@ -45,6 +60,14 @@ class MemberMiniGameRecordQueryAdapterIntegrationTest extends GameModuleIntegrat
     private MiniGameResultJpaRepository miniGameResultJpaRepository;
 
     private long roomSessionSeq;
+
+    @BeforeEach
+    void 빈_캐시로_시작한다() {
+        memberMiniGameRecordQuery = new MemberMiniGameRecordQueryAdapter(
+                queryFactory,
+                new ScoreDistributionCache(
+                        scoreDistributionQuery, cacheProperties, virtualThreadExecutor, new SimpleMeterRegistry()));
+    }
 
     @BeforeEach
     void 두_회원과_게스트의_결과를_넣는다() {
@@ -156,6 +179,21 @@ class MemberMiniGameRecordQueryAdapterIntegrationTest extends GameModuleIntegrat
         SoftAssertions.assertSoftly(softly -> {
             softly.assertThat(엠제이_기록).isEqualTo(new GameRecord(SPEED_TOUCH, 1, 700L, 700L, 700L, 50, 2));
             softly.assertThat(한스_기록).isEqualTo(new GameRecord(SPEED_TOUCH, 1, 700L, 700L, 700L, 50, 2));
+        });
+    }
+
+    @Test
+    void 내_최고_기록은_캐시된_분포에_없어도_바로_반영된다() {
+        memberMiniGameRecordQuery.findByUserId(한스);
+        결과_저장(BLOCK_STACKING, 엠제이, 30);
+
+        final GameRecord 엠제이_기록 =
+                memberMiniGameRecordQuery.findByUserId(엠제이).games().get(1);
+
+        SoftAssertions.assertSoftly(softly -> {
+            softly.assertThat(엠제이_기록.best()).isEqualTo(30L);
+            softly.assertThat(엠제이_기록.percentile()).isEqualTo(50);
+            softly.assertThat(엠제이_기록.globalAverage()).as("전체 평균은 캐시된 값").isEqualTo(14L);
         });
     }
 }

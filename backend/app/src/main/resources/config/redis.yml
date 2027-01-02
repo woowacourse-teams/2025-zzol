@@ -11,9 +11,9 @@ spring:
 
 redis:
   room-events:
-    max-length: 1000
     batch-size: 100
     block-timeout: 1s
+    snapshot-interval: 1s
     ttl: 70m
   stream:
     # 공통 기본 설정 (각 스트림에서 오버라이드 가능)

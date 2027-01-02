@@ -22,6 +22,15 @@ public class Players {
         this.colorUsage = new ColorUsage(joinCode);
     }
 
+    public static Players restore(String joinCode, List<Player> restoredPlayers) {
+        final Players players = new Players(joinCode);
+        for (Player player : restoredPlayers) {
+            players.colorUsage.occupy(player.getColorIndex());
+            players.players.add(player);
+        }
+        return players;
+    }
+
     public Player join(Player player) {
         player.assignColorIndex(colorUsage.pickRandomOne());
         player.updateProbability(Probability.ZERO);

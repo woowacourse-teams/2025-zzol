@@ -2,6 +2,9 @@ package coffeeshout.room.application.service;
 
 import static coffeeshout.support.ExceptionAssertions.assertCoffeeShoutException;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.BDDMockito.then;
+import static org.mockito.Mockito.never;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.JoinCodeErrorCode;
@@ -10,6 +13,7 @@ import coffeeshout.room.StreamMockedServiceTest;
 import coffeeshout.room.domain.Room;
 import coffeeshout.room.domain.RoomErrorCode;
 import coffeeshout.room.domain.event.PlayerKickEvent;
+import coffeeshout.room.domain.event.PlayerListUpdateEvent;
 import coffeeshout.room.domain.player.Player;
 import coffeeshout.room.domain.player.PlayerName;
 import java.util.List;
@@ -48,6 +52,7 @@ class PlayerServiceTest extends StreamMockedServiceTest {
 
             // then
             assertThat(roomService.roomExists(joinCode.getValue())).isFalse();
+            then(eventPublisher).should(never()).publishEvent(any(PlayerListUpdateEvent.class));
         }
 
         @Test

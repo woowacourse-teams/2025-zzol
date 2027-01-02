@@ -110,9 +110,15 @@ public class DelayedPlayerRemovalService {
         return true;
     }
 
+    private boolean isRemovable(String joinCode, String playerKey, String sessionId) {
+        return roomOwnership.isCurrentOwner(joinCode)
+                && roomService.isReadyState(joinCode)
+                && !stompSessionManager.hasOtherSession(playerKey, sessionId);
+    }
+
     private void executePlayerRemoval(String joinCode, String playerKey, String sessionId, String reason) {
         try {
-            if (!roomOwnership.isCurrentOwner(joinCode)) {
+            if (!isRemovable(joinCode, playerKey, sessionId)) {
                 return;
             }
             log.info("플레이어 지연 삭제 실행: playerKey={}, sessionId={}, reason={}", playerKey, sessionId, reason);

@@ -49,9 +49,7 @@ class RoomLeaseSchedulerIntegrationTest extends InfraModuleIntegrationTest {
         final AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext();
         context.getEnvironment()
                 .getPropertySources()
-                .addFirst(new MapPropertySource(
-                        "lease",
-                        Map.of("room-ownership.renew-interval", "50ms", "room-ownership.takeover-interval", "1h")));
+                .addFirst(new MapPropertySource("lease", Map.of("room-ownership.renew-interval", "50ms")));
         context.register(DelayRemovalSchedulerConfig.class, RoomOwnership.class);
         context.registerBean(StringRedisTemplate.class, () -> stringRedisTemplate);
         context.registerBean(RoomOwnershipProperties.class, () -> new RoomOwnershipProperties(Duration.ofSeconds(3)));

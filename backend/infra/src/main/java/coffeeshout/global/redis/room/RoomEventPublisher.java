@@ -3,7 +3,6 @@ package coffeeshout.global.redis.room;
 import coffeeshout.global.redis.RoomScopedEvent;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.redis.connection.RedisStreamCommands.TrimOptions;
 import org.springframework.data.redis.connection.RedisStreamCommands.XAddOptions;
 import org.springframework.data.redis.connection.stream.MapRecord;
 import org.springframework.data.redis.connection.stream.StreamRecords;
@@ -47,7 +46,6 @@ public class RoomEventPublisher {
     }
 
     private XAddOptions options(RoomScopedEvent event) {
-        return XAddOptions.trim(TrimOptions.maxLen(properties.maxLength()).approximate())
-                .nomkstream(!event.opensRoom());
+        return XAddOptions.none().nomkstream(!event.opensRoom());
     }
 }

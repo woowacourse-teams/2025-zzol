@@ -42,6 +42,25 @@ public class WormGame implements Playable {
         this.roundOver = false;
     }
 
+    public static WormGame restore(WormGameRules rules, WormGameSnapshot snapshot) {
+        final WormGame game = new WormGame(rules);
+        game.state = snapshot.state();
+        game.playerCount = snapshot.playerCount();
+        game.tickCount = snapshot.tickCount();
+        game.roundOver = snapshot.roundOver();
+        game.worms = Worms.restore(snapshot.worms());
+        return game;
+    }
+
+    public WormGameSnapshot toSnapshot() {
+        return new WormGameSnapshot(
+                state,
+                playerCount,
+                tickCount,
+                roundOver,
+                worms.all().stream().map(Worm::toSnapshot).toList());
+    }
+
     public void updateState(WormGameState state) {
         this.state = state;
     }
@@ -88,6 +107,10 @@ public class WormGame implements Playable {
         if (worms.aliveCount() <= 1) {
             roundOver = true;
         }
+    }
+
+    public boolean isRoundStarted() {
+        return state != WormGameState.DESCRIPTION && state != WormGameState.PREPARE;
     }
 
     public boolean isPlaying() {

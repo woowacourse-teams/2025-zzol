@@ -2,6 +2,7 @@ package coffeeshout.wormgame.domain;
 
 import coffeeshout.gamecommon.Gamer;
 import coffeeshout.global.exception.custom.BusinessException;
+import coffeeshout.minigame.domain.GameSessionSnapshot.GamerSnapshot;
 import lombok.Getter;
 
 @Getter
@@ -25,6 +26,36 @@ public class Worm {
 
     Worm(Gamer gamer) {
         this.gamer = gamer;
+    }
+
+    static Worm restore(WormStateSnapshot snapshot) {
+        final Worm worm = new Worm(snapshot.gamer().toGamer());
+        worm.x = snapshot.x();
+        worm.y = snapshot.y();
+        worm.previousX = snapshot.previousX();
+        worm.previousY = snapshot.previousY();
+        worm.angle = snapshot.angle();
+        worm.targetAngle = snapshot.targetAngle();
+        worm.lastSeq = snapshot.lastSeq();
+        worm.alive = snapshot.alive();
+        worm.deathTick = snapshot.deathTick();
+        snapshot.trail().forEach(point -> worm.trail.add(point.x(), point.y()));
+        return worm;
+    }
+
+    WormStateSnapshot toSnapshot() {
+        return new WormStateSnapshot(
+                GamerSnapshot.from(gamer),
+                x,
+                y,
+                previousX,
+                previousY,
+                angle,
+                targetAngle,
+                lastSeq,
+                alive,
+                deathTick,
+                trail.points());
     }
 
     void spawnAt(double x, double y, double heading) {

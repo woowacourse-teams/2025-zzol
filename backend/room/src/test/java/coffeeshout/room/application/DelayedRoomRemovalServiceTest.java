@@ -16,6 +16,7 @@ import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
 import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.ownership.RoomOwnershipLostEvent;
+import coffeeshout.global.ownership.RoomOwnershipReleasedEvent;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.DelayedRoomRemovalService;
 import coffeeshout.room.application.service.RoomCommandService;
@@ -23,6 +24,7 @@ import coffeeshout.room.infra.messaging.RoomStreamKey;
 import coffeeshout.websocket.WsRecoveryService;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.concurrent.ScheduledFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
@@ -213,7 +215,7 @@ class DelayedRoomRemovalServiceTest {
 
         @Test
         @SuppressWarnings("unchecked")
-        void 다른_인스턴스가_이어받은_방은_메모리에서만_지운다() {
+        void 다른_인스턴스가_이어받은_방은_퇴장을_알리지_않고_메모리에서만_버린다() {
             given(roomOwnership.isCurrentOwner("ABCD")).willReturn(false);
             given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
                     .willAnswer(invocation -> {
@@ -224,22 +226,42 @@ class DelayedRoomRemovalServiceTest {
 
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            then(roomCommandService).should().delete(joinCode);
+            then(roomCommandService).should().discard(joinCode);
+            then(roomCommandService).should(never()).delete(any());
             verifyNoInteractions(wsRecoveryService, streamPublisher);
         }
 
         @Test
-        void 소유를_잃으면_임대_스레드가_아니라_삭제_스케줄러에서_메모리의_방만_지운다() {
-            given(roomOwnership.isCurrentOwner("ABCD")).willReturn(false);
+        @SuppressWarnings("unchecked")
+        void 예약한_뒤에_같은_코드로_새로_잡은_방은_지우지_않는다() {
+            given(roomOwnership.ownerId("ABCD"))
+                    .willReturn(Optional.of("http://10.0.0.1:8080#1"), Optional.of("http://10.0.0.1:8080#2"));
+            given(taskScheduler.schedule(any(Runnable.class), any(Instant.class)))
+                    .willAnswer(invocation -> {
+                        Runnable task = invocation.getArgument(0);
+                        task.run();
+                        return scheduledFuture;
+                    });
 
-            delayedRoomRemovalService.deleteLostRoom(new RoomOwnershipLostEvent("ABCD"));
+            delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            verifyNoInteractions(roomCommandService);
-            final ArgumentCaptor<Runnable> taskCaptor = ArgumentCaptor.forClass(Runnable.class);
-            then(taskScheduler).should().schedule(taskCaptor.capture(), any(Instant.class));
-            taskCaptor.getValue().run();
-            then(roomCommandService).should().delete(joinCode);
-            verifyNoInteractions(wsRecoveryService, streamPublisher);
+            verifyNoInteractions(roomCommandService, wsRecoveryService, streamPublisher);
+            then(roomOwnership).should(never()).release(any());
+        }
+
+        @Test
+        void 소유를_잃으면_예약하지_않고_바로_메모리의_방을_버린다() {
+            delayedRoomRemovalService.discardLostRoom(new RoomOwnershipLostEvent("ABCD"));
+
+            then(roomCommandService).should().discard(joinCode);
+            verifyNoInteractions(taskScheduler, wsRecoveryService, streamPublisher);
+        }
+
+        @Test
+        void 소유를_반납하면_메모리에_남은_방을_버린다() {
+            delayedRoomRemovalService.discardReleasedRoom(new RoomOwnershipReleasedEvent("ABCD"));
+
+            then(roomCommandService).should().discard(joinCode);
         }
 
         @Test
@@ -255,7 +277,6 @@ class DelayedRoomRemovalServiceTest {
 
             delayedRoomRemovalService.scheduleRemoveRoom(joinCode);
 
-            then(roomCommandService).should().delete(joinCode);
             then(roomOwnership).should().release("ABCD");
             verifyNoInteractions(streamPublisher);
         }

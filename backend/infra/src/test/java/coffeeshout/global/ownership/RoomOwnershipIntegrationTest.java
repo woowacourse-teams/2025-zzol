@@ -17,11 +17,18 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import org.assertj.core.api.SoftAssertions;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.mock.env.MockEnvironment;
 
@@ -93,7 +100,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
-        void 이미_소유한_방을_다시_잡아도_소유자_ID와_이벤트_스트림이_그대로다() {
+        void 이미_소유한_방은_다시_잡지_못하고_소유자_ID와_이벤트_스트림이_그대로다() {
             // given
             mine.claim(joinCode);
             final Optional<String> ownerId = mine.ownerId(joinCode);
@@ -104,7 +111,7 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
             // then
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(claimed).isTrue();
+                softly.assertThat(claimed).isFalse();
                 softly.assertThat(mine.ownerId(joinCode)).isEqualTo(ownerId);
                 softly.assertThat(이벤트_스트림이_있는가(joinCode)).isTrue();
             });
@@ -128,15 +135,19 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
         }
 
         @Test
-        void 새로_잡은_방은_남아_있던_이벤트_스트림을_지우고_시작한다() {
+        void 새로_잡은_방은_남아_있던_이벤트_스트림과_스냅샷을_지우고_시작한다() {
             // given
             이벤트를_쌓는다(joinCode);
+            스냅샷을_남긴다(joinCode);
 
             // when
             mine.claim(joinCode);
 
             // then
-            assertThat(이벤트_스트림이_있는가(joinCode)).isFalse();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(이벤트_스트림이_있는가(joinCode)).isFalse();
+                softly.assertThat(스냅샷이_있는가(joinCode)).isFalse();
+            });
         }
     }
 
@@ -270,89 +281,153 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
     class 만료된_방을_이어받을_때 {
 
         @Test
-        void 만료된_방을_모두_닫고_만료되지_않은_방은_두어_둔다() {
+        void 만료된_방만_새_소유자_ID로_가져오고_방의_기록은_남긴다() {
             // given
             final String another = UUID.randomUUID().toString();
             final String alive = UUID.randomUUID().toString();
             List.of(joinCode, another, alive).forEach(code -> {
                 others.claim(code);
                 이벤트를_쌓는다(code);
+                스냅샷을_남긴다(code);
             });
             만료시킨다(joinCode, 0);
             만료시킨다(another, 0);
 
             // when
-            mine.takeOverExpiredRooms();
+            final Map<String, String> taken = mine.takeExpiredRooms();
 
             // then
             SoftAssertions.assertSoftly(softly -> {
-                for (String expired : List.of(joinCode, another)) {
-                    softly.assertThat(mine.hasOwner(expired)).isFalse();
-                    softly.assertThat(만료_시각(expired)).isNull();
-                    softly.assertThat(이벤트_스트림이_있는가(expired)).isFalse();
-                    softly.assertThat(others.isCurrentOwner(expired)).isFalse();
-                }
+                softly.assertThat(taken).containsKeys(joinCode, another).doesNotContainKey(alive);
+                softly.assertThat(mine.ownerUrl(joinCode)).contains(MY_URL);
+                softly.assertThat(만료_시각(joinCode)).isGreaterThan(System.currentTimeMillis());
+                softly.assertThat(이벤트_스트림이_있는가(joinCode)).isTrue();
+                softly.assertThat(스냅샷이_있는가(joinCode)).isTrue();
+                softly.assertThat(others.isCurrentOwner(joinCode)).isFalse();
                 softly.assertThat(others.isCurrentOwner(alive)).isTrue();
-                softly.assertThat(이벤트_스트림이_있는가(alive)).isTrue();
             });
         }
 
         @Test
-        void 연장이_밀려_만료된_자기_방은_닫지_않는다() {
+        void 가져온_방은_소유를_잡아야_연장된다() {
+            // given
+            others.claim(joinCode);
+            만료시킨다(joinCode, 0);
+            final String ownerId = mine.takeExpiredRooms().get(joinCode);
+            만료시킨다(joinCode, 1);
+
+            // when
+            mine.renewLeases();
+            final Double beforeHold = 만료_시각(joinCode);
+            mine.hold(joinCode, ownerId);
+            mine.renewLeases();
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(beforeHold).isEqualTo(1);
+                softly.assertThat(만료_시각(joinCode)).isGreaterThan(System.currentTimeMillis());
+                softly.assertThat(mine.isCurrentOwner(joinCode)).isTrue();
+                softly.assertThat(events).isEmpty();
+            });
+        }
+
+        @Test
+        void 가져온_방을_닫으면_기록을_모두_지우고_알리지_않는다() {
+            // given
+            others.claim(joinCode);
+            이벤트를_쌓는다(joinCode);
+            스냅샷을_남긴다(joinCode);
+            만료시킨다(joinCode, 0);
+            final String ownerId = mine.takeExpiredRooms().get(joinCode);
+
+            // when
+            mine.unregister(joinCode, ownerId);
+
+            // then
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(mine.hasOwner(joinCode)).isFalse();
+                softly.assertThat(만료_시각(joinCode)).isNull();
+                softly.assertThat(이벤트_스트림이_있는가(joinCode)).isFalse();
+                softly.assertThat(스냅샷이_있는가(joinCode)).isFalse();
+                softly.assertThat(events).isEmpty();
+            });
+        }
+
+        @Test
+        void 연장이_밀려_만료된_자기_방은_가져오지_않는다() {
             // given
             mine.claim(joinCode);
             만료시킨다(joinCode, 0);
 
             // when
-            mine.takeOverExpiredRooms();
+            final Map<String, String> taken = mine.takeExpiredRooms();
 
             // then
-            assertThat(mine.isCurrentOwner(joinCode)).isTrue();
+            SoftAssertions.assertSoftly(softly -> {
+                softly.assertThat(taken).doesNotContainKey(joinCode);
+                softly.assertThat(mine.isCurrentOwner(joinCode)).isTrue();
+            });
         }
 
         @Test
-        void 자기_주소로_등록됐지만_자기가_들고_있지_않은_방은_닫는다() {
+        void 자기_주소로_등록됐지만_자기가_들고_있지_않은_방은_가져온다() {
             // given
             인스턴스(MY_URL, stringRedisTemplate).claim(joinCode);
             만료시킨다(joinCode, 0);
 
             // when
-            mine.takeOverExpiredRooms();
+            final Map<String, String> taken = mine.takeExpiredRooms();
 
             // then
-            assertThat(mine.hasOwner(joinCode)).isFalse();
+            assertThat(taken).containsKey(joinCode);
         }
 
         @Test
-        void 한_방을_닫지_못해도_나머지_방은_닫는다() {
+        void 잃은_방을_정리하는_동안에는_그_방을_되찾지_않는다() {
             // given
-            final String healthy = UUID.randomUUID().toString();
-            others.claim(joinCode);
-            others.claim(healthy);
+            final AtomicBoolean takenDuringCleanup = new AtomicBoolean();
+            final AtomicReference<RoomOwnership> self = new AtomicReference<>();
+            final AtomicReference<CompletableFuture<Map<String, String>>> taking = new AtomicReference<>();
+            self.set(인스턴스(MY_URL, stringRedisTemplate, event -> {
+                taking.set(CompletableFuture.supplyAsync(() -> self.get().takeExpiredRooms()));
+                takenDuringCleanup.set(끝나는가(taking.get()));
+            }));
+            self.get().claim(joinCode);
+            다른_인스턴스가_이어받는다(joinCode);
             만료시킨다(joinCode, 0);
-            만료시킨다(healthy, 1);
-            final StringRedisTemplate failing = spy(stringRedisTemplate);
-            willThrow(new IllegalStateException("닫기 실패"))
-                    .given(failing)
-                    .execute(any(), 방의_스트림을_지우는_키(joinCode), any(Object[].class));
 
             // when
-            인스턴스(MY_URL, failing).takeOverExpiredRooms();
+            self.get().renewLeases();
 
             // then
             SoftAssertions.assertSoftly(softly -> {
-                softly.assertThat(만료_시각(healthy)).isNull();
-                softly.assertThat(만료_시각(joinCode)).isNotNull();
+                softly.assertThat(takenDuringCleanup).isFalse();
+                softly.assertThat(taking.get().join()).containsKey(joinCode);
             });
+        }
+
+        private boolean 끝나는가(CompletableFuture<?> future) {
+            try {
+                future.get(500, TimeUnit.MILLISECONDS);
+                return true;
+            } catch (TimeoutException e) {
+                return false;
+            } catch (InterruptedException | ExecutionException e) {
+                throw new IllegalStateException(e);
+            }
         }
     }
 
     private RoomOwnership 인스턴스(String url, StringRedisTemplate template) {
+        return 인스턴스(url, template, events::add);
+    }
+
+    private RoomOwnership 인스턴스(String url, StringRedisTemplate template, ApplicationEventPublisher publisher) {
         return new RoomOwnership(
                 template,
                 new RoomOwnershipProperties(TTL),
                 new MockEnvironment().withProperty("room-ownership.advertised-url", url),
-                events::add);
+                publisher);
     }
 
     private void 다른_인스턴스가_이어받는다(String code) {
@@ -374,6 +449,14 @@ class RoomOwnershipIntegrationTest extends InfraModuleIntegrationTest {
 
     private boolean 이벤트_스트림이_있는가(String code) {
         return Boolean.TRUE.equals(stringRedisTemplate.hasKey(RoomEventStream.key(code)));
+    }
+
+    private void 스냅샷을_남긴다(String code) {
+        stringRedisTemplate.opsForValue().set(RoomEventStream.snapshotKey(code), "{}");
+    }
+
+    private boolean 스냅샷이_있는가(String code) {
+        return Boolean.TRUE.equals(stringRedisTemplate.hasKey(RoomEventStream.snapshotKey(code)));
     }
 
     private static List<String> 방의_스트림을_지우는_키(String code) {

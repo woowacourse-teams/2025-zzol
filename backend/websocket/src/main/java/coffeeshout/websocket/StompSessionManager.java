@@ -76,6 +76,11 @@ public class StompSessionManager {
         return playerSessionMap.containsKey(playerKey);
     }
 
+    public boolean hasOtherSession(@NonNull String playerKey, @NonNull String sessionId) {
+        final String currentSessionId = playerSessionMap.get(playerKey);
+        return currentSessionId != null && !currentSessionId.equals(sessionId);
+    }
+
     public String getSessionId(@NonNull String joinCode, @NonNull String playerName) {
         final String playerKey = PlayerKey.of(joinCode, playerName).toString();
 

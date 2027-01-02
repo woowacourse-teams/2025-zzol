@@ -8,6 +8,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import coffeeshout.gamecommon.JoinCode;
 import coffeeshout.gamecommon.RoomLifecycleEvent;
+import coffeeshout.global.ownership.RoomOwnership;
 import coffeeshout.global.redis.stream.StreamPublisher;
 import coffeeshout.room.application.service.RoomCommandService;
 import coffeeshout.room.application.service.RoomPresencePublisher;
@@ -50,6 +51,9 @@ class RoomCommandServiceHostPromotionTest {
     @Mock
     private RoomPresencePublisher roomPresencePublisher;
 
+    @Mock
+    private RoomOwnership roomOwnership;
+
     @InjectMocks
     private RoomCommandService roomCommandService;
 
@@ -70,6 +74,7 @@ class RoomCommandServiceHostPromotionTest {
         void 호스트가_떠나면_승계된_새_호스트_이름으로_이벤트를_발행한다() {
             // given
             given(roomQueryService.getByJoinCode(JOIN_CODE)).willReturn(threePlayerRoom());
+            given(roomOwnership.isCurrentOwner(JOIN_CODE.getValue())).willReturn(true);
 
             // when
             final boolean removed = roomCommandService.removePlayer(JOIN_CODE, HOST);
@@ -103,6 +108,7 @@ class RoomCommandServiceHostPromotionTest {
             // given — 호스트 혼자 남은 방
             final Room soloRoom = new Room(JOIN_CODE, HOST, 0.7);
             given(roomQueryService.getByJoinCode(JOIN_CODE)).willReturn(soloRoom);
+            given(roomOwnership.isCurrentOwner(JOIN_CODE.getValue())).willReturn(true);
 
             // when
             final boolean removed = roomCommandService.removePlayer(JOIN_CODE, HOST);
@@ -114,6 +120,33 @@ class RoomCommandServiceHostPromotionTest {
                     ArgumentCaptor.forClass(RoomLifecycleEvent.Removed.class);
             then(streamPublisher).should().publish(eq(RoomStreamKey.BROADCAST), captor.capture());
             assertThat(captor.getValue().joinCode()).isEqualTo(JOIN_CODE.getValue());
+        }
+
+        @Test
+        void 다른_인스턴스가_이어받은_방이면_호스트_변경을_발행하지_않는다() {
+            // given
+            given(roomQueryService.getByJoinCode(JOIN_CODE)).willReturn(threePlayerRoom());
+            given(roomOwnership.isCurrentOwner(JOIN_CODE.getValue())).willReturn(false);
+
+            // when
+            roomCommandService.removePlayer(JOIN_CODE, HOST);
+
+            // then
+            verifyNoInteractions(streamPublisher);
+        }
+
+        @Test
+        void 다른_인스턴스가_이어받은_방이면_비어도_방_삭제를_발행하지_않는다() {
+            // given
+            given(roomQueryService.getByJoinCode(JOIN_CODE)).willReturn(new Room(JOIN_CODE, HOST, 0.7));
+            given(roomOwnership.isCurrentOwner(JOIN_CODE.getValue())).willReturn(false);
+
+            // when
+            roomCommandService.removePlayer(JOIN_CODE, HOST);
+
+            // then
+            then(roomRepository).should().deleteByJoinCode(JOIN_CODE);
+            verifyNoInteractions(streamPublisher);
         }
 
         @Test

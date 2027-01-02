@@ -77,7 +77,8 @@
 - WebSocket Handler가 아닌 경로는 동기 `StreamPublisher.publish(...)`를 그대로 쓴다. Outbox 릴레이처럼 발행 성공을 확인해야 하는 경로, Application Service, 이벤트 리스너, Consumer가 여기에 해당한다
 - Consumer는 `java.util.function.Consumer<구체이벤트타입>`을 구현하고 `@Component` 등으로 스프링 빈으로 등록해야 한다. `EventDispatcher`가 이벤트 타입으로 스프링 컨텍스트에서 빈을 조회하는 구조이므로, 빈 등록이 없으면 소비가 일어나지 않는다. 같은 타입의 Consumer가 여럿이면 전부 호출한다(ADR-0025)
 - 순서 보장이 필요한 스트림(카드 선택 등)은 `core-size: 1` 단일 스레드, 브로드캐스트성 스트림은 공용 concurrent 풀을 사용한다
-- 방 범위 이벤트는 넘긴 `StreamKey`와 상관없이 방 이벤트 스트림으로 간다. 같은 방의 이벤트는 종류가 달라도 발행 순서대로 처리하고, 다른 방끼리는 동시에 처리한다. 길이와 읽기 대기 시간은 `redis.room-events` 설정을 따른다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
+- 방 범위 이벤트는 넘긴 `StreamKey`와 상관없이 방 이벤트 스트림으로 간다. 같은 방의 이벤트는 종류가 달라도 발행 순서대로 처리하고, 다른 방끼리는 동시에 처리한다. 한 번에 읽는 수와 읽기 대기 시간은 `redis.room-events` 설정을 따른다 ([ADR-0041](adr/0041-room-single-owner-instance.md))
+- 방 이벤트 스트림에는 길이 제한이 없다. `RoomSnapshotService`가 1초마다 소유한 방의 상태를 `room:{joinCode}:snapshot`에 저장하면서, 스냅샷에 반영된 이벤트를 스트림에서 지운다. 소유자가 사라지면 다른 인스턴스가 스냅샷으로 방을 되살리고 그 뒤의 이벤트부터 이어서 처리한다 ([ADR-0043](adr/0043-room-snapshot-replay.md))
 
 ---
 

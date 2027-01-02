@@ -5,6 +5,7 @@ import coffeeshout.gamecommon.Playable;
 import coffeeshout.minigame.domain.MiniGameType;
 import coffeeshout.wormgame.config.WormGameRulesProperties;
 import coffeeshout.wormgame.domain.WormGame;
+import coffeeshout.wormgame.domain.WormGameSnapshot;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -22,5 +23,9 @@ public class WormGameFactory implements MiniGameFactory {
     @Override
     public Playable create(String joinCode) {
         return new WormGame(rulesProperties.toRules());
+    }
+
+    public WormGame restore(WormGameSnapshot snapshot) {
+        return WormGame.restore(rulesProperties.toRules(), snapshot);
     }
 }

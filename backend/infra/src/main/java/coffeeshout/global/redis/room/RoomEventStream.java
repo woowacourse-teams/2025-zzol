@@ -12,9 +12,15 @@ public final class RoomEventStream {
 
     private static final String KEY_SUFFIX = ":events";
 
+    private static final String SNAPSHOT_KEY_SUFFIX = ":snapshot";
+
     private RoomEventStream() {}
 
     public static String key(String joinCode) {
         return KEY_PREFIX + joinCode + KEY_SUFFIX;
+    }
+
+    public static String snapshotKey(String joinCode) {
+        return KEY_PREFIX + joinCode + SNAPSHOT_KEY_SUFFIX;
     }
 }

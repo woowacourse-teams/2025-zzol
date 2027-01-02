@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.locks.LockSupport;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.event.EventListener;
@@ -30,7 +31,7 @@ public class RoomEventSubscriber {
     private final StreamMessageListenerContainer<String, MapRecord<String, String, String>> roomEventContainer;
     private final StreamRecordHandler recordHandler;
     private final RoomOwnership roomOwnership;
-    private final Map<String, Subscription> subscriptions = new ConcurrentHashMap<>();
+    private final Map<String, RoomSubscription> subscriptions = new ConcurrentHashMap<>();
 
     @PostConstruct
     void prepareCounter() {
@@ -38,7 +39,18 @@ public class RoomEventSubscriber {
     }
 
     public void subscribe(String joinCode, ReadOffset offset) {
-        subscriptions.computeIfAbsent(joinCode, key -> roomOwnership.owns(key) ? register(key, offset) : null);
+        subscriptions.computeIfAbsent(
+                joinCode,
+                key -> roomOwnership
+                        .ownerId(key)
+                        .map(ownerId -> register(key, ownerId, offset))
+                        .orElse(null));
+    }
+
+    Map<String, RoomEventProgress> progresses() {
+        return subscriptions.entrySet().stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        Map.Entry::getKey, entry -> entry.getValue().progress()));
     }
 
     @EventListener
@@ -51,13 +63,15 @@ public class RoomEventSubscriber {
         unsubscribe(event.joinCode());
     }
 
-    private Subscription register(String joinCode, ReadOffset offset) {
-        return roomEventContainer.register(
+    private RoomSubscription register(String joinCode, String ownerId, ReadOffset offset) {
+        final RoomEventProgress progress = new RoomEventProgress(ownerId, offset.getOffset());
+        final Subscription subscription = roomEventContainer.register(
                 StreamReadRequest.builder(StreamOffset.create(RoomEventStream.key(joinCode), offset))
                         .cancelOnError(e -> false)
                         .errorHandler(e -> pauseAfterError(joinCode, e))
                         .build(),
-                message -> handle(joinCode, message));
+                message -> progress.handle(message.getId().getValue(), () -> handle(joinCode, message)));
+        return new RoomSubscription(progress, subscription);
     }
 
     private void handle(String joinCode, MapRecord<String, String, String> message) {
@@ -69,9 +83,10 @@ public class RoomEventSubscriber {
     }
 
     private void unsubscribe(String joinCode) {
-        final Subscription subscription = subscriptions.remove(joinCode);
-        if (subscription != null) {
-            roomEventContainer.remove(subscription);
+        final RoomSubscription subscribed = subscriptions.remove(joinCode);
+        if (subscribed != null) {
+            subscribed.progress().close();
+            roomEventContainer.remove(subscribed.subscription());
         }
     }
 
@@ -82,4 +97,6 @@ public class RoomEventSubscriber {
         log.error("방 이벤트 스트림을 읽지 못했습니다: joinCode={}", joinCode, error);
         LockSupport.parkNanos(ERROR_PAUSE.toNanos());
     }
+
+    private record RoomSubscription(RoomEventProgress progress, Subscription subscription) {}
 }

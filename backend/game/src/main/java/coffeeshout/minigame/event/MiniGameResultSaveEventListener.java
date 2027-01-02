@@ -63,7 +63,7 @@ public class MiniGameResultSaveEventListener {
     @Order(2)
     @Transactional
     @RedisLock(
-            key = "#event.eventId()",
+            key = "#event.joinCode() + ':' + #event.miniGameType()",
             lockPrefix = "minigame:result:lock:",
             donePrefix = "minigame:result:done:",
             waitTime = 0,
@@ -77,6 +77,10 @@ public class MiniGameResultSaveEventListener {
                 .findByRoomSessionIdAndMiniGameType(roomSessionId, miniGameType)
                 .orElseThrow(() -> new SystemException(
                         GlobalErrorCode.INTERNAL_SERVER_ERROR, "미니게임 엔티티가 존재하지 않습니다: " + event.joinCode()));
+        if (miniGameResultJpaRepository.existsByMiniGamePlay(miniGameEntity)) {
+            log.info("이미 결과를 저장한 게임입니다: joinCode={}, miniGameType={}", event.joinCode(), miniGameType);
+            return;
+        }
 
         final Playable miniGame =
                 gameSessionService.getSession(new JoinCode(event.joinCode())).findCompletedGame(miniGameType);

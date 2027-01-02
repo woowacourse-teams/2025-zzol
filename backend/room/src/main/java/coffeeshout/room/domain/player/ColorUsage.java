@@ -37,9 +37,18 @@ public class ColorUsage {
     }
 
     public void release(int colorIndex) {
+        validateColorIndex(colorIndex);
+        colors.put(colorIndex, false);
+    }
+
+    public void occupy(int colorIndex) {
+        validateColorIndex(colorIndex);
+        colors.put(colorIndex, true);
+    }
+
+    private void validateColorIndex(int colorIndex) {
         if (colorIndex < 0 || colorIndex >= COLOR_MAX_COUNT) {
             throw new BusinessException(ColorErrorCode.INVALID_COLOR_INDEX, "유효하지 않은 색깔 index입니다.");
         }
-        colors.put(colorIndex, false);
     }
 }

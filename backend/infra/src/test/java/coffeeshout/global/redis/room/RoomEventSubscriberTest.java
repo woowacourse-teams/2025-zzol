@@ -1,10 +1,12 @@
 package coffeeshout.global.redis.room;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.BDDMockito.then;
 import static org.mockito.BDDMockito.willThrow;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 
 import coffeeshout.global.ownership.RoomOwnership;
@@ -12,6 +14,7 @@ import coffeeshout.global.ownership.RoomOwnershipLostEvent;
 import coffeeshout.global.ownership.RoomOwnershipReleasedEvent;
 import coffeeshout.global.redis.stream.StreamRecordHandler;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,6 +33,8 @@ import org.springframework.data.redis.stream.Subscription;
 class RoomEventSubscriberTest {
 
     private static final String JOIN_CODE = "ABCD";
+    private static final String OWNER_ID = "http://10.0.0.1:8080#1";
+    private static final String RECORD_ID = "5-0";
 
     @Mock
     private StreamMessageListenerContainer<String, MapRecord<String, String, String>> container;
@@ -51,7 +56,7 @@ class RoomEventSubscriberTest {
 
     @BeforeEach
     void setUp() {
-        given(roomOwnership.owns(JOIN_CODE)).willReturn(true);
+        given(roomOwnership.ownerId(JOIN_CODE)).willReturn(Optional.of(OWNER_ID));
         given(container.register(any(), any())).willReturn(subscription);
         subscriber.subscribe(JOIN_CODE, RoomEventStream.FROM_START);
     }
@@ -92,7 +97,7 @@ class RoomEventSubscriberTest {
         subscriber.subscribe(lost, RoomEventStream.FROM_START);
 
         // then
-        then(roomOwnership).should().owns(lost);
+        then(roomOwnership).should().ownerId(lost);
         then(container).should(times(1)).register(any(), any());
     }
 
@@ -105,11 +110,35 @@ class RoomEventSubscriberTest {
         assertThatCode(this::이벤트를_받는다).doesNotThrowAnyException();
     }
 
+    @Test
+    void 이벤트를_처리한_뒤에_읽으면_그_이벤트의_ID를_함께_준다() {
+        // when
+        이벤트를_받는다();
+
+        // then
+        final RoomEventProgress progress = subscriber.progresses().get(JOIN_CODE);
+        assertThat(progress.ownerId()).isEqualTo(OWNER_ID);
+        assertThat(progress.readIfIdle(Optional::of)).contains(RECORD_ID);
+    }
+
+    @Test
+    void 구독을_끊은_뒤에_늦게_온_이벤트는_처리하지_않는다() {
+        // given
+        subscriber.unsubscribe(new RoomOwnershipLostEvent(JOIN_CODE));
+
+        // when
+        이벤트를_받는다();
+
+        // then
+        then(recordHandler).should(never()).handle(any(), any());
+    }
+
     private void 이벤트를_받는다() {
         then(container).should().register(any(), listener.capture());
         listener.getValue()
                 .onMessage(StreamRecords.newRecord()
                         .in(RoomEventStream.key(JOIN_CODE))
+                        .withId(RECORD_ID)
                         .ofMap(Map.of("payload", "{}")));
     }
 }
